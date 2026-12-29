@@ -107,6 +107,8 @@ label.ck{display:flex;align-items:center;gap:8px;font-weight:500}label.ck input{
 .sub .ln{display:grid;grid-template-columns:minmax(0,1fr) 130px 36px;gap:8px;align-items:center}
 .sub .ln.c3{grid-template-columns:minmax(0,1fr) 110px 36px}
 .sub .ln.c4{grid-template-columns:110px 120px minmax(0,1fr) 36px}
+.sub .ln.c5{grid-template-columns:minmax(0,1fr) 120px 120px}.sub .ln.hd{font-size:12px;color:var(--mut);font-weight:600}.sub .ln.hd span:not(:first-child){padding-left:4px}
+.sub .ln.ft{border-top:1px solid var(--line);padding-top:8px;font-weight:700;font-variant-numeric:tabular-nums}.sub .ln.ft span:not(:first-child){padding-left:4px}
 .x{min-height:36px;width:36px;padding:0;border-radius:50%}
 .sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
 .sum3 div{background:var(--sf2);border-radius:12px;padding:10px 12px}.sum3 .l{font-size:12px;color:var(--mut)}.sum3 b{font-size:18px;display:block;font-variant-numeric:tabular-nums}
@@ -140,7 +142,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
  .stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mut)}.stack td:empty{display:none}.stack tfoot tr{border:0}.stack td.n{text-align:start}
  .fg{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:7em minmax(0,1fr) 6.5em}
  .qt thead{display:none}.qt tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}.qt td{border:0;padding:0}.qt td:first-child{grid-column:1/-1}.qt .c-q,.qt .c-p{width:auto}.qt td.calc{grid-column:1/-1;font-size:13px;color:var(--mut)}.qt td.calc:empty{display:none}
- .sub .ln.c4{grid-template-columns:1fr 1fr 36px}.sub .ln.c4 .nm{grid-column:1/-1;order:-1}
+ .sub .ln.c4{grid-template-columns:1fr 1fr 36px}.sub .ln.c5{grid-template-columns:1fr 1fr}.sub .ln.c5>span:first-child{grid-column:1/-1}.sub .ln.hd>span:first-child{display:none}.sub .ln.c4 .nm{grid-column:1/-1;order:-1}
  .kpi .num{font-size:22px}
  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpis .kpi.hi{grid-column:1/-1}.kpi{padding:12px}.kpi .num{font-size:19px}.kpi .d{font-size:12px}
  header .wrap{padding-block:10px}
@@ -518,25 +520,27 @@ function openColeta(id,pontoId){
   const v=id?S.vendas.find(x=>x.id===id):null;
   const lastV=S.vendas.slice().sort((a,b)=>String(b.data).localeCompare(a.data))[0];
   const pid=v?v.maquinaId:(pontoId&&pt(pontoId)?pontoId:(lastV&&pt(lastV.maquinaId)&&pt(lastV.maquinaId).ativa!==false?lastV.maquinaId:ps[0].id));
-  CO={id:v?v.id:null,ponto:pid,data:v?v.data:today(),pix:v?num(v.pix):0,pixOk:v?v.pixOk!==false:true,com:v?num(v.comissao):null,comEdit:!!v,
-    partes:v&&Array.isArray(v.partes)?Object.fromEntries(v.partes.map(p=>[p.maq,num(p.valor)])):{},
-    total:v&&!Array.isArray(v.partes)?bruto(v):null,reps:v?reps(v).map(r=>({...r})):[],obs:v?String(v.obs||''):''};
+  let partes={};
+  if(v&&Array.isArray(v.partes)){let px=num(v.pix);for(const x of v.partes){if(x.dinheiro!=null||x.pix!=null)partes[x.maq]={d:num(x.dinheiro),p:num(x.pix)};else{const pp=Math.min(px,num(x.valor));px-=pp;partes[x.maq]={d:r2(num(x.valor)-pp),p:pp}}}}
+  CO={id:v?v.id:null,ponto:pid,data:v?v.data:today(),pixOk:v?v.pixOk!==false:true,com:v?num(v.comissao):null,comEdit:!!v,
+    partes,modoTotal:!!v&&!Array.isArray(v.partes),td:v?num(v.dinheiro):0,tp:v?num(v.pix):0,reps:v?reps(v).map(r=>({...r})):[],obs:v?String(v.obs||''):''};
   if(!CO.reps.length)CO.reps.push({produtoId:'',qtd:''});
   drawColeta();$('#ovc').classList.add('on');
 }
-function coTotal(){return CO.total!=null?num(CO.total):sumv(Object.values(CO.partes),num)}
+function coSplit(){if(CO.modoTotal)return{d:num(CO.td),p:num(CO.tp)};const a=Object.values(CO.partes);return{d:sumv(a,x=>num(x.d)),p:sumv(a,x=>num(x.p))}}
+function coTotal(){const x=coSplit();return x.d+x.p}
 function drawColeta(){
-  const p=pt(CO.ponto)||{},ms=maqs(p),porMaq=CO.total==null&&ms.length>0;
-  if(!porMaq&&CO.total==null)CO.total=0;
+  const p=pt(CO.ponto)||{},ms=maqs(p);if(!ms.length)CO.modoTotal=true;const porMaq=!CO.modoTotal;
+  const inp=(k,v)=>'<input '+k+' inputmode="decimal" placeholder="R$ 0,00" value="'+esc(fm(v||''))+'">';
   const ps=S.maquinas.filter(m=>m.ativa!==false||m.id===CO.ponto).sort((a,b)=>String(a.nome).localeCompare(b.nome));
   $('#cfm').innerHTML='<h2>'+(CO.id?'Editar coleta':'Registrar coleta')+'</h2>'+
     '<div class="fg"><label>Ponto<select id="c_ponto">'+ps.map(m=>'<option value="'+esc(m.id)+'"'+(m.id===CO.ponto?' selected':'')+'>'+esc(m.nome)+'</option>').join('')+'</select></label><label>Data da coleta<input type="date" id="c_data" value="'+esc(CO.data)+'"></label></div>'+
-    '<label>'+(porMaq?'Quanto saiu de cada máquina':'Valor apurado')+'</label><div class="sub" style="margin-top:6px">'+
-    (porMaq?ms.map(m=>'<div class="ln c3"><span>'+esc(maqNome(p,m))+(num(m.preco)?' <span class="mut">· '+money(m.preco)+'/jogada</span>':'')+'</span><input data-maq="'+esc(m.id)+'" inputmode="decimal" placeholder="R$ 0,00" value="'+esc(fm(CO.partes[m.id]||''))+'"><span></span></div>').join(''):
-      '<div class="ln c3"><span>Total do ponto'+(ms.length?'<br><span class="hint">Coleta antiga, sem valor por máquina. <a href="#" id="c_split">Separar por máquina</a></span>':'<br><span class="hint">Cadastre as máquinas do ponto para separar por máquina.</span>')+'</span><input id="c_total" inputmode="decimal" placeholder="R$ 0,00" value="'+esc(fm(CO.total||''))+'"><span></span></div>')+
+    '<label>'+(porMaq?'Quanto saiu de cada máquina':'Valor apurado')+'</label><div class="sub" style="margin-top:6px"><div class="ln c5 hd"><span></span><span>Espécie</span><span>Pix / cartão</span></div>'+
+    (porMaq?ms.map(m=>{const x=CO.partes[m.id]||{};return '<div class="ln c5"><span>'+esc(maqNome(p,m))+(num(m.preco)?' <span class="mut">· '+money(m.preco)+'/jogada</span>':'')+'</span>'+inp('data-maq="'+esc(m.id)+'" data-t="d" aria-label="Espécie"',x.d)+inp('data-maq="'+esc(m.id)+'" data-t="p" aria-label="Pix"',x.p)+'</div>'}).join(''):
+      '<div class="ln c5"><span>Total do ponto'+(ms.length?'<br><span class="hint">Coleta antiga, sem valor por máquina. <a href="#" id="c_split">Separar por máquina</a></span>':'<br><span class="hint">Cadastre as máquinas do ponto para separar por máquina.</span>')+'</span>'+inp('id="c_td" aria-label="Espécie"',CO.td)+inp('id="c_tp" aria-label="Pix"',CO.tp)+'</div>')+
+    (porMaq&&ms.length>1?'<div class="ln c5 ft"><span>Total</span><span id="s_d"></span><span id="s_p"></span></div>':'')+
     '</div>'+
-    '<div class="fg"><label>Quanto veio por Pix<input id="c_pix" inputmode="decimal" placeholder="R$ 0,00" value="'+esc(fm(CO.pix||''))+'"><span class="hint">Parte do total que entrou por Pix ou cartão. O resto é espécie.</span></label>'+
-    '<label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
+    '<div class="fg"><label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
     '<label class="ck w" id="c_okl"><input type="checkbox" id="c_ok"'+(CO.pixOk?' checked':'')+'>O Pix já caiu na conta</label></div>'+
     '<div class="sum3"><div><span class="l">Total apurado</span><b id="s_tot"></b></div><div><span class="l">Comissão do ponto</span><b id="s_com"></b></div><div class="me"><span class="l">Fica para você</span><b id="s_liq"></b></div></div>'+
     '<label>Brindes e pelúcias repostos <span class="hint">(opcional: baixa do estoque e mostra o lucro real)</span></label><div class="sub" id="c_reps" style="margin-top:6px"></div><button type="button" class="sm" id="c_radd" style="margin:-6px 0 14px">+ Outro brinde</button>'+
@@ -544,12 +548,12 @@ function drawColeta(){
     '<div class="row" style="margin-top:16px"><button class="pri" type="submit">'+(CO.id?'Salvar':'Registrar coleta')+'</button><button type="button" id="c_x">Cancelar</button><span class="sp"></span>'+(CO.id&&role==='admin'?'<button type="button" class="sm danger" id="c_rm">Apagar</button>':'')+'</div><p class="hint neg" id="c_err"></p>';
   drawReps();
   const f=$('#cfm');
-  $('#c_ponto').onchange=e=>{CO.ponto=e.target.value;CO.partes={};CO.total=null;CO.comEdit=false;drawColeta()};
+  $('#c_ponto').onchange=e=>{CO.ponto=e.target.value;CO.partes={};CO.modoTotal=false;CO.td=CO.tp=0;CO.comEdit=false;drawColeta()};
   $('#c_data').oninput=e=>{CO.data=e.target.value};
-  for(const el of f.querySelectorAll('[data-maq]'))el.oninput=e=>{CO.partes[e.target.dataset.maq]=num(e.target.value);upd()};
-  if($('#c_total'))$('#c_total').oninput=e=>{CO.total=num(e.target.value);upd()};
-  if($('#c_split'))$('#c_split').onclick=e=>{e.preventDefault();CO.total=null;CO.partes={};drawColeta()};
-  $('#c_pix').oninput=e=>{CO.pix=num(e.target.value);upd()};
+  for(const el of f.querySelectorAll('[data-maq]'))el.oninput=e=>{const k=e.target.dataset.maq;(CO.partes[k]=CO.partes[k]||{})[e.target.dataset.t]=num(e.target.value);upd()};
+  if($('#c_td'))$('#c_td').oninput=e=>{CO.td=num(e.target.value);upd()};
+  if($('#c_tp'))$('#c_tp').oninput=e=>{CO.tp=num(e.target.value);upd()};
+  if($('#c_split'))$('#c_split').onclick=e=>{e.preventDefault();CO.modoTotal=false;CO.partes={};drawColeta()};
   $('#c_ok').onchange=e=>{CO.pixOk=e.target.checked};
   $('#c_com').oninput=e=>{CO.comEdit=true;CO.com=num(e.target.value);upd(true)};
   $('#c_obs').oninput=e=>{CO.obs=e.target.value};
@@ -558,7 +562,7 @@ function drawColeta(){
   if($('#c_rm'))$('#c_rm').onclick=()=>{const i=CO.id;closeColeta();del('vendas',i)};
   if(CO.com!=null)$('#c_com').value=fm(r2(CO.com));
   upd();
-  setTimeout(()=>{const fi=f.querySelector('[data-maq],#c_total');if(fi)fi.focus()},30);
+  setTimeout(()=>{const fi=f.querySelector('[data-maq],#c_td');if(fi)fi.focus()},30);
 }
 function drawReps(){
   const box=$('#c_reps'),o=optP();
@@ -571,19 +575,19 @@ function upd(keepCom){
   if(!CO.comEdit)CO.com=r2(tot*pct/100);
   if(!keepCom)$('#c_com').value=CO.com?fm(CO.com):'';
   $('#c_comh').textContent=pct?String(pct).replace('.',',')+'% do total, calculado sozinho; pode ajustar.':'Este ponto não tem comissão cadastrada.';
-  $('#c_okl').style.display=CO.pix>0?'':'none';
+  const sp=coSplit();$('#c_okl').style.display=sp.p>0?'':'none';if($('#s_d')){$('#s_d').textContent=money(sp.d);$('#s_p').textContent=money(sp.p)}
   $('#s_tot').textContent=money(tot);$('#s_com').textContent=money(CO.com);$('#s_liq').textContent=money(tot-num(CO.com));
 }
 function closeColeta(){$('#ovc').classList.remove('on');CO=null}
 $('#ovc').addEventListener('click',e=>{if(e.target.id==='ovc')closeColeta()});
 $('#cfm').addEventListener('submit',e=>{
   e.preventDefault();if(!CO)return;
-  const tot=r2(coTotal()),pix=r2(Math.min(CO.pix,tot));
+  const sp=coSplit(),tot=r2(sp.d+sp.p),pix=r2(sp.p);
   if(!CO.data){$('#c_err').textContent='Informe a data.';return}
   if(tot<=0){$('#c_err').textContent='Informe quanto saiu das máquinas.';return}
   const o={id:CO.id||uid(),data:CO.data,maquinaId:CO.ponto,dinheiro:r2(tot-pix),pix,comissao:r2(num(CO.com)),obs:String(CO.obs||'').trim()};
   if(pix>0)o.pixOk=!!CO.pixOk;
-  if(CO.total==null)o.partes=maqs(pt(CO.ponto)).filter(m=>num(CO.partes[m.id])>0).map(m=>({maq:m.id,tam:m.tam,valor:r2(num(CO.partes[m.id]))}));
+  if(!CO.modoTotal)o.partes=maqs(pt(CO.ponto)).map(m=>{const x=CO.partes[m.id]||{},d=r2(num(x.d)),pp=r2(num(x.p));return{maq:m.id,tam:m.tam,dinheiro:d,pix:pp,valor:r2(d+pp)}}).filter(x=>x.valor>0);
   const rs=CO.reps.filter(r=>r.produtoId&&Math.round(num(r.qtd))>0).map(r=>({produtoId:r.produtoId,qtd:Math.round(num(r.qtd))}));
   if(rs.length)o.reps=rs;
   const isNew=!CO.id;put('vendas',o);closeColeta();
