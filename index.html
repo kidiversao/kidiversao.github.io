@@ -141,7 +141,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .simz.on{border-color:var(--blue);background:var(--bluebg)}
 .simc{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:start}
 .simc img{width:120px;height:120px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--line)}
-.simf{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:8px}
+.simf{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) repeat(2,minmax(0,1fr));gap:8px}
 .simf .w{grid-column:1/-1}
 .qty{display:inline-flex;align-items:center;gap:6px}.qty input{width:70px;text-align:center}.qty button{width:40px;padding:0}
 .simt{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}.simt b{font-size:18px}
@@ -667,7 +667,7 @@ function updQ(){
 function closeQ(){$('#ovq').classList.remove('on');Q=null}
 $('#ovq').addEventListener('click',e=>{if(e.target.id==='ovq')closeQ()});
 function saveQ(buy){
-  const itens=Q.itens.filter(i=>String(i.nome).trim()||num(i.qtd)||num(i.preco)).map(i=>({nome:String(i.nome).trim(),qtd:Math.round(num(i.qtd)),preco:num(i.preco)}));
+  const itens=Q.itens.filter(i=>String(i.nome).trim()||num(i.qtd)||num(i.preco)).map(i=>({nome:String(i.nome).trim(),qtd:Math.round(num(i.qtd)),preco:num(i.preco),...(i.tam?{tam:i.tam}:{})}));
   if(!itens.length){$('#qerr').textContent='Adicione pelo menos um brinde.';return}
   if(itens.some(i=>!i.nome||!i.qtd||!i.preco)){$('#qerr').textContent='Cada linha precisa de brinde, quantidade e preço.';return}
   const o={id:Q.id||uid(),data:Q.data||today(),fornecedor:String(Q.fornecedor||'').trim(),frete:num(Q.frete),taxas:num(Q.taxas),desconto:num(Q.desconto),rateio:Q.rateio||'valor',itens,obs:String(Q.obs||'').trim(),status:Q.status||'aberta',pagoPor:Q.pagoPor||'',linha:Q.linha||''};
@@ -675,7 +675,7 @@ function saveQ(buy){
     const c=calcQ(o);
     for(const i of c.it){
       let p=S.produtos.find(x=>String(x.nome).trim().toLowerCase()===i.nome.toLowerCase());
-      if(!p){p={id:uid(),nome:i.nome,unidade:'unidade'};const t=o.linha==='pelucia'?'p':/\b2\s*("|”|pol)/i.test(i.nome)?'2':/\b1\s*("|”|pol)/i.test(i.nome)?'1':'';if(t)p.tam=t;put('produtos',p)}
+      if(!p){p={id:uid(),nome:i.nome,unidade:'unidade'};const t=i.tam&&i.tam!=='x'?i.tam:o.linha==='pelucia'?'p':/\b2\s*("|”|pol)/i.test(i.nome)?'2':/\b1\s*("|”|pol)/i.test(i.nome)?'1':'';if(t)p.tam=t;put('produtos',p)}
       put('compras',{id:uid(),data:o.data,categoria:'mercadoria',produtoId:p.id,descricao:i.nome,qtd:i.qtd,valor:r2(i.tot),fornecedor:o.fornecedor,cotacaoId:o.id,pagoPor:o.pagoPor,linha:o.linha||linTam(p.tam)||undefined,obs:'Inclui '+money(i.rat)+' de frete/taxas rateado'});
     }
     o.status='comprada';
@@ -733,17 +733,27 @@ async function simAdd(files){
       it.st=(o.preco&&o.un)?'ok':'falta'}catch(e){it.st='erro'}simSave();render()})();
   }
 }
+const SIMT=[['1','Cápsulas 1"'],['2','Cápsulas 2"'],['p','Pelúcias'],['x','Outros']];
+const simTipo=i=>i.tipo||(/pel[uú]cia/i.test(i.nome||'')?'p':/\b2\s*("|”|pol)/i.test(i.nome||'')?'2':/\b1\s*("|”|pol)/i.test(i.nome||'')?'1':'x');
 const simCalc=i=>{const un=num(i.un),pc=num(i.preco),n=Math.max(0,Math.round(num(i.pacotes)));return{un,pc,n,pac:un*pc,tot:un*pc*n,qtd:un*n}};
 function simTotais(){const a=SIM.itens.map(simCalc);const sub=sumv(a,x=>x.tot),fr=num(SIM.frete);return{sub,fr,tot:sub+fr,pac:sumv(a,x=>x.n),un:sumv(a,x=>x.qtd)}}
 function vSim(){
   let h='<p class="mut" style="margin-top:-4px;font-size:14px">Cole aqui as imagens do catálogo do fornecedor. O sistema lê o nome, quantas unidades vêm no pacote e o preço; você só escolhe quantos pacotes e vê o total. <b>Confira os valores lidos</b>: a leitura da imagem pode errar.</p>'+
     '<label class="simz" id="simz"><b style="color:var(--ink)">Cole a imagem (Ctrl+V)</b> ou toque para escolher<br><span class="hint">Pode colar várias, uma de cada vez.</span><input type="file" id="simf" accept="image/*" multiple style="display:none"></label>';
   if(!SIM.itens.length)return h+'<div class="empty">Nenhum item ainda.</div>';
-  h+='<div class="cards" style="grid-template-columns:1fr">'+SIM.itens.map((i,k)=>{const c=simCalc(i);
-    return '<div class="card" data-si="'+k+'"><div class="simc"><img src="'+esc(i.thumb)+'" alt=""><div><div class="simf"><label class="nm">Brinde<input data-sk="nome" value="'+esc(i.nome)+'" placeholder="'+(i.st==='lendo'?'Lendo a imagem…':'Nome')+'" autocomplete="off"></label><label>Un. por pacote<input data-sk="un" inputmode="numeric" value="'+esc(i.un)+'"></label><label>Preço por unidade<input data-sk="preco" inputmode="decimal" value="'+esc(typeof i.preco==='number'?i.preco.toFixed(2).replace('.',','):i.preco)+'"></label></div>'+
+  const card=(i,k)=>{const c=simCalc(i);
+    return '<div class="card" data-si="'+k+'"><div class="simc"><img src="'+esc(i.thumb)+'" alt=""><div><div class="simf"><label class="nm">Brinde<input data-sk="nome" value="'+esc(i.nome)+'" placeholder="'+(i.st==='lendo'?'Lendo a imagem…':'Nome')+'" autocomplete="off"></label><label>Tipo<select data-sk="tipo">'+SIMT.map(([a,b])=>'<option value="'+a+'"'+(simTipo(i)===a?' selected':'')+'>'+b+'</option>').join('')+'</select></label><label>Un. por pacote<input data-sk="un" inputmode="numeric" value="'+esc(i.un)+'"></label><label>Preço por unidade<input data-sk="preco" inputmode="decimal" value="'+esc(typeof i.preco==='number'?i.preco.toFixed(2).replace('.',','):i.preco)+'"></label></div>'+
       '<div class="simt"><span class="qty"><button type="button" class="sm" data-sq="-1" aria-label="Menos um pacote">−</button><input data-sk="pacotes" inputmode="numeric" value="'+esc(i.pacotes)+'" aria-label="Pacotes"><button type="button" class="sm" data-sq="1" aria-label="Mais um pacote">+</button></span><span class="mut">pacote(s)</span>'+
       '<span>Por pacote <b class="sp-pac">'+money(c.pac)+'</b></span><span>Total <b class="sp-tot" style="color:var(--red)">'+money(c.tot)+'</b> <span class="mut sp-qtd">('+c.qtd.toLocaleString('pt-BR')+' un.)</span></span><span class="sp"></span>'+
-      (i.st==='lendo'?'<span class="chip blue">lendo a imagem…</span>':i.st==='falta'?'<span class="chip warn">confira: não li tudo</span>':i.st==='erro'?'<span class="chip warn">não consegui ler, preencha</span>':'')+'<button type="button" class="sm" data-srm="'+k+'">Remover</button></div></div></div></div>'}).join('')+'</div>';
+      (i.st==='lendo'?'<span class="chip blue">lendo a imagem…</span>':i.st==='falta'?'<span class="chip warn">confira: não li tudo</span>':i.st==='erro'?'<span class="chip warn">não consegui ler, preencha</span>':'')+'<button type="button" class="sm" data-srm="'+k+'">Remover</button></div></div></div></div>'};
+  const idx=SIM.itens.map((i,k)=>k),ord=SIM.ord||'';
+  const cmp={nome:(a,b)=>String(SIM.itens[a].nome).localeCompare(String(SIM.itens[b].nome)),preco:(a,b)=>num(SIM.itens[a].preco)-num(SIM.itens[b].preco),total:(a,b)=>simCalc(SIM.itens[b]).tot-simCalc(SIM.itens[a]).tot}[ord];
+  if(cmp)idx.sort(cmp);
+  h+='<div class="row"><label style="display:flex;align-items:center;gap:8px;font-weight:600">Ordenar'+sel('simord',[['','Ordem em que colei'],['nome','Nome (A–Z)'],['preco','Menor preço por unidade'],['total','Maior total']],ord)+'</label><label class="ck"><input type="checkbox" id="simgrp"'+(SIM.grp===false?'':' checked')+'>Separar por tipo</label></div>';
+  if(SIM.grp===false)h+='<div class="cards" style="grid-template-columns:1fr">'+idx.map(k=>card(SIM.itens[k],k)).join('')+'</div>';
+  else for(const [t,l] of SIMT){const g=idx.filter(k=>simTipo(SIM.itens[k])===t);if(!g.length)continue;
+    const st=sumv(g,k=>simCalc(SIM.itens[k]).tot),sp=sumv(g,k=>simCalc(SIM.itens[k]).n);
+    h+='<div class="sec" style="margin-top:16px" data-sg="'+t+'"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">'+l+'</h3><span class="mut sg-res">'+pl(g.length,'item','itens')+' · '+pl(sp,'pacote','pacotes')+' · '+money(st)+'</span></div><div class="cards" style="grid-template-columns:1fr">'+g.map(k=>card(SIM.itens[k],k)).join('')+'</div></div>'}
   const T=simTotais();
   h+='<div class="box" style="margin-top:14px"><div class="simt" style="margin:0"><span id="simpac">'+pl(T.pac,'pacote','pacotes')+' · '+T.un.toLocaleString('pt-BR')+' unidades</span><span>Brindes <b id="simsub">'+money(T.sub)+'</b></span><label style="display:flex;align-items:center;gap:6px;font-weight:600">Frete <input id="simfr" inputmode="decimal" value="'+esc(fm(SIM.frete))+'" style="width:110px"></label><span>Total do pedido <b id="simtot" style="font-size:24px;color:var(--red)">'+money(T.tot)+'</b></span></div>'+
     '<div class="row" style="margin:14px 0 0"><button class="pri sm" id="simbuy">Registrar como compra</button><button class="sm" id="simcot">Salvar como cotação</button><span class="sp"></span><button class="sm" id="simclr">Limpar tudo</button></div></div>';
@@ -754,14 +764,16 @@ function simBind(){
   $('#simf').onchange=e=>{simAdd([...e.target.files]);e.target.value=''};
   z.ondragover=e=>{e.preventDefault();z.classList.add('on')};z.ondragleave=()=>z.classList.remove('on');
   z.ondrop=e=>{e.preventDefault();z.classList.remove('on');simAdd([...e.dataTransfer.files])};
-  const up=card=>{const i=SIM.itens[+card.dataset.si],c=simCalc(i);card.querySelector('.sp-pac').textContent=money(c.pac);card.querySelector('.sp-tot').textContent=money(c.tot);card.querySelector('.sp-qtd').textContent='('+c.qtd.toLocaleString('pt-BR')+' un.)';const T=simTotais();$('#simpac').textContent=pl(T.pac,'pacote','pacotes')+' · '+T.un.toLocaleString('pt-BR')+' unidades';$('#simsub').textContent=money(T.sub);$('#simtot').textContent=money(T.tot);simSave()};
-  for(const el of $$('[data-sk]'))el.oninput=e=>{const card=e.target.closest('[data-si]');SIM.itens[+card.dataset.si][e.target.dataset.sk]=e.target.value;up(card)};
+  const up=card=>{const i=SIM.itens[+card.dataset.si],c=simCalc(i);card.querySelector('.sp-pac').textContent=money(c.pac);card.querySelector('.sp-tot').textContent=money(c.tot);card.querySelector('.sp-qtd').textContent='('+c.qtd.toLocaleString('pt-BR')+' un.)';const sg=card.closest('[data-sg]');if(sg){const ks=[...sg.querySelectorAll('[data-si]')].map(x=>+x.dataset.si);sg.querySelector('.sg-res').textContent=pl(ks.length,'item','itens')+' · '+pl(sumv(ks,k=>simCalc(SIM.itens[k]).n),'pacote','pacotes')+' · '+money(sumv(ks,k=>simCalc(SIM.itens[k]).tot))}const T=simTotais();$('#simpac').textContent=pl(T.pac,'pacote','pacotes')+' · '+T.un.toLocaleString('pt-BR')+' unidades';$('#simsub').textContent=money(T.sub);$('#simtot').textContent=money(T.tot);simSave()};
+  for(const el of $$('[data-sk]'))el.oninput=e=>{const card=e.target.closest('[data-si]');SIM.itens[+card.dataset.si][e.target.dataset.sk]=e.target.value;if(e.target.dataset.sk==='tipo'){simSave();render();return}up(card)};
+  if($('#simord'))$('#simord').onchange=e=>{SIM.ord=e.target.value;simSave();render()};
+  if($('#simgrp'))$('#simgrp').onchange=e=>{SIM.grp=e.target.checked;simSave();render()};
   for(const b of $$('[data-sq]'))b.onclick=e=>{const card=e.target.closest('[data-si]'),i=SIM.itens[+card.dataset.si];i.pacotes=Math.max(0,Math.round(num(i.pacotes))+ +b.dataset.sq);card.querySelector('[data-sk=pacotes]').value=i.pacotes;up(card)};
   for(const b of $$('[data-srm]'))b.onclick=()=>{SIM.itens.splice(+b.dataset.srm,1);simSave();render()};
   if($('#simfr'))$('#simfr').oninput=e=>{SIM.frete=e.target.value;const T=simTotais();$('#simtot').textContent=money(T.tot);simSave()};
   const go=buy=>{const its=SIM.itens.filter(i=>simCalc(i).qtd>0&&num(i.preco)>0);if(!its.length){toast('Preencha unidades, preço e pacotes de pelo menos um item.');return}
     const pel=its.every(i=>/pel[uú]cia/i.test(i.nome));
-    openQ(null,buy,{frete:num(SIM.frete)||'',linha:pel?'pelucia':'',itens:its.map(i=>({nome:String(i.nome||'Brinde').trim(),qtd:simCalc(i).qtd,preco:num(i.preco)}))})};
+    openQ(null,buy,{frete:num(SIM.frete)||'',linha:pel?'pelucia':'',itens:its.map(i=>({nome:String(i.nome||'Brinde').trim(),qtd:simCalc(i).qtd,preco:num(i.preco),tam:simTipo(i)}))})};
   if($('#simbuy'))$('#simbuy').onclick=()=>go(true);
   if($('#simcot'))$('#simcot').onclick=()=>go(false);
   if($('#simclr'))$('#simclr').onclick=()=>{const old=SIM;SIM={itens:[],frete:''};simSave();render();toast('Simulação limpa.',()=>{SIM=old;simSave();render()})};
