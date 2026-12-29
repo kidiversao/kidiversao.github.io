@@ -593,20 +593,7 @@ $('#cfm').addEventListener('submit',e=>{
   toast(isNew?'Coleta registrada: '+money(o.dinheiro+o.pix-o.comissao)+' para você.':'Coleta atualizada.',()=>showRecibo(S.vendas.find(x=>x.id===o.id)||o),'Ver recibo');
 });
 
-/* ---------- conferir caixa / pagar conta ---------- */
-function openConf(){
-  const C=caixaAtual(),last=S.compras.filter(isConf).sort((a,b)=>String(b.data).localeCompare(a.data))[0];
-  $('#frm').innerHTML='<h2>Conferir caixa</h2><p class="mut" style="margin:6px 0 0">Conte o dinheiro em espécie e veja o saldo da conta. A conferência fica registrada, mas <b>não muda</b> o caixa do sistema.</p>'+
-    '<div class="fg"><label>Data<input type="date" id="cf_d" value="'+today()+'"></label><label>Quanto você tem de verdade<input id="cf_v" inputmode="decimal" placeholder="R$ 0,00"><span class="hint">Espécie + conta, só do Kidiversão.</span></label><label class="w">Observação<input id="cf_o" autocomplete="off"></label></div>'+
-    '<div class="sum3"><div><span class="l">O sistema diz</span><b>'+money(C.v)+'</b></div><div><span class="l">Você contou</span><b id="cf_c">—</b></div><div><span class="l">Diferença</span><b id="cf_x">—</b></div></div>'+
-    (last?'<p class="hint">Última conferência: '+brDate(last.data)+', contou '+money(last.contado)+' (sistema '+money(last.esperado)+').</p>':'')+
-    '<div class="row"><button class="pri" type="button" id="cf_ok">Registrar conferência</button><button type="button" id="cancel">Cancelar</button></div><p class="hint neg" id="ferr"></p>';
-  cur={col:'conf'};$('#ov').classList.add('on');$('#cf_v').focus();
-  $('#cancel').onclick=closeForm;
-  $('#cf_v').oninput=()=>{const c=num($('#cf_v').value),d=r2(c-C.v);$('#cf_c').textContent=money(c);$('#cf_x').innerHTML='<span class="'+(Math.abs(d)<0.01?'pos':d<0?'neg':'warn')+'">'+(d>0?'+':'')+money(d)+'</span>'};
-  $('#cf_ok').onclick=()=>{if(!$('#cf_v').value.trim()){$('#ferr').textContent='Informe quanto você contou.';return}
-    const c=num($('#cf_v').value);put('compras',{id:uid(),data:$('#cf_d').value||today(),categoria:'conferencia',descricao:'Conferência de caixa',valor:0,contado:c,esperado:r2(C.v),obs:$('#cf_o').value.trim()});closeForm();toast('Conferência registrada. Diferença: '+money(c-C.v)+'.')};
-}
+/* ---------- pagar conta ---------- */
 function pagar(id){const c=S.compras.find(x=>x.id===id);if(!c)return;const prev={...c};put('compras',{...c,pago:true,data:today()});toast('Conta marcada como paga hoje.',()=>put('compras',prev))}
 
 /* ---------- toast ---------- */
@@ -773,7 +760,6 @@ document.addEventListener('click',e=>{
   const ed=t.closest('[data-edit]');if(ed){const[c,id]=ed.dataset.edit.split(':');openForm(c,id);return}
   const pg=t.closest('[data-pagar]');if(pg){pagar(pg.dataset.pagar);return}
   const pk=t.closest('[data-pixok]');if(pk){const v=S.vendas.find(x=>x.id===pk.dataset.pixok);if(v){put('vendas',{...v,pixOk:true});toast('Pix confirmado.',()=>put('vendas',{...v,pixOk:false}))}return}
-  const cf=t.closest('[data-conf]');if(cf){openConf();return}
   const ex=t.closest('[data-csv]');if(ex){csv(ex.dataset.csv,ex.dataset.copy==='1');return}
   const pe=t.closest('[data-per]');if(pe){setPer(pe.dataset.per);render();return}
   const li=t.closest('[data-lin]');if(li){lin=li.dataset.lin;render();return}
@@ -795,7 +781,7 @@ function vPainel(){
   if(top&&late.length)h+='<div class="att aw"><div class="t"><div class="k">Precisa de atenção</div><b class="big">'+esc(top.p.nome)+'</b><span>'+(top.d.ds==null?'Nenhuma coleta ainda.':pl(top.d.ds,'dia','dias')+' sem coleta'+(top.d.cofre!=null?', ≈ <b>'+reais(top.d.cofre)+'</b> no cofre (estimativa)':'')+'.')+'</span><br><span class="mut">'+(late.length>1?'Mais '+pl(late.length-1,'ponto também passou','pontos também passaram')+' de '+alertDays()+' dias.':'Os outros pontos estão em dia.')+'</span></div><button class="pri" data-col="'+esc(top.p.id)+'">Fazer coleta</button></div>';
   else if(top)h+='<div class="att ak"><div class="t"><div class="k">Tudo em dia</div><b class="big">Nenhum ponto passou de '+alertDays()+' dias sem coleta</b><span class="mut">O mais antigo é '+esc(top.p.nome)+', há '+pl(top.d.ds,'dia','dias')+'.</span></div><button data-col="'+esc(top.p.id)+'">Coletar '+esc(top.p.nome)+'</button></div>';
   const tc=sumv(lst,x=>x.d.cofre||0),tcl=sumv(lst,x=>x.d.cofreL||0);
-  h+='<div class="kpis"><div class="kpi hi"><div class="l">Caixa atual</div><div class="num">'+money(C.v)+'</div><div class="d">'+(C.deveVM>0.004?'Deve '+money(C.deveVM)+' à Visual Mídia':'dinheiro do Kidiversão hoje')+'</div><div class="row"><button class="sm" data-conf="1">Conferir caixa</button></div></div>'+
+  h+='<div class="kpis"><div class="kpi hi"><div class="l">Caixa atual</div><div class="num">'+money(C.v)+'</div><div class="d">'+(C.deveVM>0.004?'Deve '+money(C.deveVM)+' à Visual Mídia':'dinheiro do Kidiversão hoje')+'</div></div>'+
     '<div class="kpi"><div class="l">Lucro de '+MESL[+k.slice(5)-1].toLowerCase()+'</div><div class="num '+(T.luc<0?'neg':'')+'">'+money(T.luc)+'</div><div class="d">entrou '+money(T.fat)+' · gastos '+money(T.com+T.gas)+'</div></div>'+
     '<div class="kpi"><div class="l">Coletas do mês</div><div class="num">'+T.vs.length+'</div><div class="d">'+money(T.liq)+' para você</div></div>'+
     '<div class="kpi"><div class="l">Nos cofres agora</div><div class="num">≈ '+reais(tc)+'</div><div class="d">≈ '+reais(tcl)+' seu, depois da comissão</div></div></div>';
@@ -847,13 +833,11 @@ let fCat='',fMesD='';
 function months(){const s=new Set([ym(today())]);for(const v of S.vendas)s.add(ym(v.data));for(const c of S.compras)if(!isSaldo(c))s.add(ym(c.data));return[...s].filter(Boolean).sort().reverse()}
 function vFinanceiro(){
   const C=caixaAtual(),ab=S.compras.filter(c=>aberto(c)&&!isConf(c)).sort((a,b)=>String(a.vence||'').localeCompare(String(b.vence||''))),t=today();
-  const conf=S.compras.filter(isConf).sort((a,b)=>String(b.data).localeCompare(a.data));
-  let h='<div class="row"><h2 style="margin:0">Financeiro</h2><span class="sp"></span><button class="sm" data-conf="1">Conferir caixa</button><button class="sm" data-new="despesas" data-cat="apagar">+ Conta a pagar</button><button class="pri sm" data-new="despesas">+ Despesa</button></div>';
+  let h='<div class="row"><h2 style="margin:0">Financeiro</h2><span class="sp"></span><button class="sm" data-new="despesas" data-cat="apagar">+ Conta a pagar</button><button class="pri sm" data-new="despesas">+ Despesa</button></div>';
   h+='<div class="kpis"><div class="kpi hi"><div class="l">Caixa atual</div><div class="num">'+money(C.v)+'</div><div class="d">Saldo inicial '+money(C.ini)+' + coletas '+money(C.ent)+' − saídas '+money(C.sai)+'</div></div>'+
     '<div class="kpi"><div class="l">A pagar</div><div class="num">'+money(sumv(ab,c=>num(c.valor)))+'</div><div class="d">'+(ab.length?pl(ab.length,'conta','contas')+(ab.some(c=>c.vence&&c.vence<t)?' · <span class="neg">'+ab.filter(c=>c.vence&&c.vence<t).length+' vencida(s)</span>':''):'nenhuma conta em aberto')+'</div></div>'+
     (C.pix>0?'<div class="kpi"><div class="l">A receber</div><div class="num">'+money(C.pix)+'</div><div class="d">Pix ainda não confirmado</div></div>':'')+
     '<div class="kpi"><div class="l">Visual Mídia</div><div class="num">'+money(Math.max(0,C.deveVM))+'</div><div class="d">'+(C.deveVM>0.004?'a devolver</div><div class="row"><button class="sm" data-new="despesas" data-cat="devolucao">Registrar devolução</button></div>':'nada a devolver</div>')+'</div></div>';
-  h+='<p class="mut" style="font-size:13px;margin:0 0 4px">'+(conf.length?'Última conferência: '+brDate(conf[0].data)+', você contou '+money(conf[0].contado)+' e o sistema dizia '+money(conf[0].esperado)+' (diferença '+money(num(conf[0].contado)-num(conf[0].esperado))+').':'Caixa nunca conferido. Conferir é opcional e não muda o saldo.')+'</p>';
   if(ab.length)h+='<div class="sec"><h3>Contas a pagar</h3><div class="tbl"><table class="stack"><thead><tr><th>Vencimento</th><th>Conta</th><th class="n">Valor</th><th></th></tr></thead><tbody>'+ab.map(c=>{const v=c.vence&&c.vence<t;return '<tr><td>'+(c.vence?'<span class="'+(v?'neg':'')+'">'+brDate(c.vence)+(v?' · vencida':'')+'</span>':'—')+'</td><td>'+esc(c.descricao)+' <span class="chip">'+esc(CATS[c.categoria]||c.categoria)+'</span></td><td class="n"><b>'+money(c.valor)+'</b></td><td class="n"><button class="sm pri" data-pagar="'+esc(c.id)+'">Paguei hoje</button> <button class="sm" data-edit="despesas:'+esc(c.id)+'">Editar</button></td></tr>'}).join('')+'</tbody></table></div></div>';
   let cs=sorted('compras').filter(c=>isDesp(c)&&!aberto(c));if(fMesD)cs=cs.filter(c=>ym(c.data)===fMesD);
   const all=cs;if(fCat)cs=cs.filter(c=>c.categoria===fCat);
