@@ -183,6 +183,10 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 <div class="ov" id="ovq"><div class="dlg wide" id="qed"></div></div>
 <div class="ov" id="ovp"><div class="dlg" id="pwd"></div></div>
 <div class="ov" id="ovr"><div class="dlg"><h2>Recibo da coleta</h2><p class="hint" style="margin:0">Para conferir o acerto com o responsável pelo ponto. Não é documento fiscal.</p><div id="rcpt"></div><div class="row"><button class="pri" id="rpdf">Baixar PDF</button><button id="rcopy">Copiar texto (WhatsApp)</button><span class="sp"></span><button id="rclose">Fechar</button></div></div></div>
+<div class="ov" id="ovl"><div class="dlg"><h2>Lista para pedir cotação</h2><p class="hint" style="margin:0 0 10px">Só os brindes e as quantidades, sem os preços. Pode editar o texto antes de mandar.</p>
+<div class="row" style="margin:0 0 8px"><label class="ck"><input type="checkbox" id="l_grp" checked>Separar por tipo</label><label class="ck"><input type="checkbox" id="l_un" checked>Mostrar total de unidades</label></div>
+<textarea id="l_txt" rows="14" style="width:100%;font:inherit;font-size:15px;line-height:1.5"></textarea>
+<div class="row"><button class="pri" id="l_wa">Enviar no WhatsApp</button><button id="l_copy">Copiar</button><button id="l_share" style="display:none">Compartilhar</button><span class="sp"></span><button id="l_close">Fechar</button></div></div></div>
 <div class="toast" id="toast"><span id="tmsg"></span><button class="sm" id="tundo">Desfazer</button></div>
 <script src="firebase-config.js"></script>
 <script>
@@ -756,7 +760,7 @@ function vSim(){
     h+='<div class="sec" style="margin-top:16px" data-sg="'+t+'"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">'+l+'</h3><span class="mut sg-res">'+pl(g.length,'item','itens')+' · '+pl(sp,'pacote','pacotes')+' · '+money(st)+'</span></div><div class="cards" style="grid-template-columns:1fr">'+g.map(k=>card(SIM.itens[k],k)).join('')+'</div></div>'}
   const T=simTotais();
   h+='<div class="box" style="margin-top:14px"><div class="simt" style="margin:0"><span id="simpac">'+pl(T.pac,'pacote','pacotes')+' · '+T.un.toLocaleString('pt-BR')+' unidades</span><span>Brindes <b id="simsub">'+money(T.sub)+'</b></span><label style="display:flex;align-items:center;gap:6px;font-weight:600">Frete <input id="simfr" inputmode="decimal" value="'+esc(fm(SIM.frete))+'" style="width:110px"></label><span>Total do pedido <b id="simtot" style="font-size:24px;color:var(--red)">'+money(T.tot)+'</b></span></div>'+
-    '<div class="row" style="margin:14px 0 0"><button class="pri sm" id="simbuy">Registrar como compra</button><button class="sm" id="simcot">Salvar como cotação</button><span class="sp"></span><button class="sm" id="simclr">Limpar tudo</button></div></div>';
+    '<div class="row" style="margin:14px 0 0"><button class="pri sm" id="simbuy">Registrar como compra</button><button class="sm" id="simcot">Salvar como cotação</button><button class="sm" id="simlst">Lista para cotação</button><span class="sp"></span><button class="sm" id="simclr">Limpar tudo</button></div></div>';
   return h;
 }
 function simBind(){
@@ -776,8 +780,27 @@ function simBind(){
     openQ(null,buy,{frete:num(SIM.frete)||'',linha:pel?'pelucia':'',itens:its.map(i=>({nome:String(i.nome||'Brinde').trim(),qtd:simCalc(i).qtd,preco:num(i.preco),tam:simTipo(i)}))})};
   if($('#simbuy'))$('#simbuy').onclick=()=>go(true);
   if($('#simcot'))$('#simcot').onclick=()=>go(false);
+  if($('#simlst'))$('#simlst').onclick=()=>{if(!SIM.itens.some(i=>simCalc(i).n>0)){toast('Coloque pelo menos 1 pacote em algum item.');return}$('#l_txt').value=simLista();$('#ovl').classList.add('on')};
   if($('#simclr'))$('#simclr').onclick=()=>{const old=SIM;SIM={itens:[],frete:''};simSave();render();toast('Simulação limpa.',()=>{SIM=old;simSave();render()})};
 }
+function simLista(){
+  const grp=$('#l_grp').checked,un=$('#l_un').checked;
+  const its=SIM.itens.filter(i=>simCalc(i).n>0);
+  const ln=i=>{const c=simCalc(i);return '• '+c.n+' '+(c.n===1?'pacote':'pacotes')+' de '+String(i.nome||'Brinde').trim()+(c.un?' ('+c.un+' un. cada'+(un&&c.n>1?', '+c.qtd.toLocaleString('pt-BR')+' no total':'')+')':'')};
+  let t='Olá! Tudo bem? Gostaria de uma cotação destes itens:\n';
+  if(grp)for(const [k,l] of SIMT){const g=its.filter(i=>simTipo(i)===k);if(g.length)t+='\n*'+l+'*\n'+g.map(ln).join('\n')+'\n'}
+  else t+='\n'+its.map(ln).join('\n')+'\n';
+  t+='\nPode me passar o valor de cada item, o frete até Caririaçu-CE e o prazo de entrega? Obrigado!';
+  return t;
+}
+document.addEventListener('change',e=>{if(e.target.id==='l_grp'||e.target.id==='l_un')$('#l_txt').value=simLista()});
+document.addEventListener('click',async e=>{const id=e.target.id;
+  if(id==='l_close'||id==='ovl'){$('#ovl').classList.remove('on')}
+  else if(id==='l_wa')window.open('https://wa.me/?text='+encodeURIComponent($('#l_txt').value),'_blank');
+  else if(id==='l_copy'){try{await navigator.clipboard.writeText($('#l_txt').value);toast('Lista copiada.')}catch(x){$('#l_txt').select();document.execCommand('copy');toast('Lista copiada.')}}
+  else if(id==='l_share'){try{await navigator.share({text:$('#l_txt').value})}catch(x){}}
+});
+if(navigator.share)addEventListener('load',()=>{const b=$('#l_share');if(b)b.style.display=''});
 document.addEventListener('paste',e=>{if(route()!=='compras'||cTab!=='sim'||!e.clipboardData)return;const fs=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();simAdd(fs)}});
 /* ---------- recibo ---------- */
 let recRows=[],recName='';
