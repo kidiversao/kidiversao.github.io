@@ -137,6 +137,15 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .flux thead th:first-child,.flux tfoot td:first-child{background:var(--sf2)}
 .flux tr.res td{font-weight:700}
 .flux tr.grp td{color:var(--mut);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;background:var(--sf2)}
+.simz{border:2px dashed var(--line);border-radius:var(--r);padding:22px;text-align:center;color:var(--mut);background:var(--sf);margin-bottom:14px}
+.simz.on{border-color:var(--blue);background:var(--bluebg)}
+.simc{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:start}
+.simc img{width:120px;height:120px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--line)}
+.simf{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:8px}
+.simf .w{grid-column:1/-1}
+.qty{display:inline-flex;align-items:center;gap:6px}.qty input{width:70px;text-align:center}.qty button{width:40px;padding:0}
+.simt{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}.simt b{font-size:18px}
+@media(max-width:640px){.simc{grid-template-columns:1fr}.simc img{width:100%;height:160px}.simf{grid-template-columns:1fr 1fr}.simf .nm{grid-column:1/-1}}
 @media(max-width:640px){
  table{font-size:13px}
  .stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mut)}.stack td:empty{display:none}.stack tfoot tr{border:0}.stack td.n{text-align:start}
@@ -676,6 +685,88 @@ function saveQ(buy){
   if(buy&&location.hash!=='#compras')location.hash='compras';
 }
 
+
+/* ---------- simulador de pedido por imagem ---------- */
+let SIM=(()=>{try{return JSON.parse(localStorage.getItem('kd-sim'))||{itens:[],frete:''}}catch(e){return{itens:[],frete:''}}})();
+const simSave=()=>{try{localStorage.setItem('kd-sim',JSON.stringify({...SIM,itens:SIM.itens.map(i=>({...i,st:i.st==='lendo'?'':i.st}))}))}catch(e){}};
+const TESS='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',TLANG='https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int';
+let tw=null;
+async function ocrWorker(){
+  if(tw)return tw;
+  if(!window.Tesseract)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=TESS;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+  tw=window.Tesseract.createWorker('por',1,{langPath:TLANG,gzip:true});return tw;
+}
+function loadImg(src){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=src})}
+function canvasOf(im,w){const c=document.createElement('canvas'),k=w/im.width;c.width=Math.round(w);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);return c}
+const semAc=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function lerTexto(t){
+  const o={};
+  const lines=t.split('\n').map(l=>l.trim()).filter(Boolean);
+  // preço
+  const pm=/R\$\s*(\d{1,4}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})/i.exec(t);
+  if(pm){o.preco=num(pm[1]);const dep=t.slice(pm.index+pm[0].length,pm.index+pm[0].length+18).toLowerCase();if(/pct|pacote|cx|caixa/.test(dep)&&!/\bun/.test(dep))o.precoPacote=true}
+  // unidades por pacote
+  const um=/(?:pacote|pct|pc|caixa|cx|embalagem)\.?\s*(?:com|c\/|de)?\s*(\d{1,4})\s*(?:un|unid|pe[çc]as|p[çc])/i.exec(t)||/(\d{1,4})\s*(?:unidades|unid\.?|un\.)/i.exec(t);
+  if(um)o.un=+um[1];
+  // nome: maior sequência de palavras em maiúsculas (sem a repetição)
+  let best='';
+  for(const l of lines){
+    const tk=l.split(/\s+/).map(w=>w.replace(/[^\p{L}\d"”]/gu,''));let run=[];const runs=[];
+    for(const w of tk){if(w.length>=2&&/\p{Lu}/u.test(w)&&w===w.toUpperCase()&&!/^R\$?$/.test(w))run.push(w);else{if(run.length)runs.push(run);run=[]}}
+    if(run.length)runs.push(run);
+    for(let r of runs){
+      for(let n=1;n<=r.length/2;n++){const a=r.slice(0,n),b=r.slice(r.length-n);if(semAc(a.join(' '))===semAc(b.join(' '))&&r.length%n===0){r=a.some(w=>w!==semAc(w))?a:b.some(w=>w!==semAc(w))?b:a;break}}
+      const s2=r.join(' ');if(!/PACOTE|CONSULTAR|VISTA|PRAZO/.test(semAc(s2))&&s2.replace(/\s/g,'').length>best.replace(/\s/g,'').length)best=s2;
+    }
+  }
+  if(best)o.nome=best.toLowerCase().replace(/(^|\s)(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
+  return o;
+}
+async function simAdd(files){
+  for(const f of files){
+    if(!f.type.startsWith('image/'))continue;
+    const url=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(f)});
+    const im=await loadImg(url),it={id:uid(),thumb:canvasOf(im,Math.min(240,im.width)).toDataURL('image/jpeg',.75),nome:'',un:'',preco:'',pacotes:1,st:'lendo'};
+    SIM.itens.push(it);simSave();render();
+    (async()=>{try{const w=await ocrWorker();const c=canvasOf(im,Math.min(2600,im.width*3));const r=await w.recognize(c);const o=lerTexto(r.data.text||'');
+      if(o.nome&&!it.nome)it.nome=o.nome;if(o.un&&!it.un)it.un=o.un;if(o.preco&&!it.preco){if(o.precoPacote&&o.un)it.preco=r2(o.preco/o.un);else it.preco=o.preco}
+      it.st=(o.preco&&o.un)?'ok':'falta'}catch(e){it.st='erro'}simSave();render()})();
+  }
+}
+const simCalc=i=>{const un=num(i.un),pc=num(i.preco),n=Math.max(0,Math.round(num(i.pacotes)));return{un,pc,n,pac:un*pc,tot:un*pc*n,qtd:un*n}};
+function simTotais(){const a=SIM.itens.map(simCalc);const sub=sumv(a,x=>x.tot),fr=num(SIM.frete);return{sub,fr,tot:sub+fr,pac:sumv(a,x=>x.n),un:sumv(a,x=>x.qtd)}}
+function vSim(){
+  let h='<p class="mut" style="margin-top:-4px;font-size:14px">Cole aqui as imagens do catálogo do fornecedor. O sistema lê o nome, quantas unidades vêm no pacote e o preço; você só escolhe quantos pacotes e vê o total. <b>Confira os valores lidos</b>: a leitura da imagem pode errar.</p>'+
+    '<label class="simz" id="simz"><b style="color:var(--ink)">Cole a imagem (Ctrl+V)</b> ou toque para escolher<br><span class="hint">Pode colar várias, uma de cada vez.</span><input type="file" id="simf" accept="image/*" multiple style="display:none"></label>';
+  if(!SIM.itens.length)return h+'<div class="empty">Nenhum item ainda.</div>';
+  h+='<div class="cards" style="grid-template-columns:1fr">'+SIM.itens.map((i,k)=>{const c=simCalc(i);
+    return '<div class="card" data-si="'+k+'"><div class="simc"><img src="'+esc(i.thumb)+'" alt=""><div><div class="simf"><label class="nm">Brinde<input data-sk="nome" value="'+esc(i.nome)+'" placeholder="'+(i.st==='lendo'?'Lendo a imagem…':'Nome')+'" autocomplete="off"></label><label>Un. por pacote<input data-sk="un" inputmode="numeric" value="'+esc(i.un)+'"></label><label>Preço por unidade<input data-sk="preco" inputmode="decimal" value="'+esc(typeof i.preco==='number'?i.preco.toFixed(2).replace('.',','):i.preco)+'"></label></div>'+
+      '<div class="simt"><span class="qty"><button type="button" class="sm" data-sq="-1" aria-label="Menos um pacote">−</button><input data-sk="pacotes" inputmode="numeric" value="'+esc(i.pacotes)+'" aria-label="Pacotes"><button type="button" class="sm" data-sq="1" aria-label="Mais um pacote">+</button></span><span class="mut">pacote(s)</span>'+
+      '<span>Por pacote <b class="sp-pac">'+money(c.pac)+'</b></span><span>Total <b class="sp-tot" style="color:var(--red)">'+money(c.tot)+'</b> <span class="mut sp-qtd">('+c.qtd.toLocaleString('pt-BR')+' un.)</span></span><span class="sp"></span>'+
+      (i.st==='lendo'?'<span class="chip blue">lendo a imagem…</span>':i.st==='falta'?'<span class="chip warn">confira: não li tudo</span>':i.st==='erro'?'<span class="chip warn">não consegui ler, preencha</span>':'')+'<button type="button" class="sm" data-srm="'+k+'">Remover</button></div></div></div></div>'}).join('')+'</div>';
+  const T=simTotais();
+  h+='<div class="box" style="margin-top:14px"><div class="simt" style="margin:0"><span id="simpac">'+pl(T.pac,'pacote','pacotes')+' · '+T.un.toLocaleString('pt-BR')+' unidades</span><span>Brindes <b id="simsub">'+money(T.sub)+'</b></span><label style="display:flex;align-items:center;gap:6px;font-weight:600">Frete <input id="simfr" inputmode="decimal" value="'+esc(fm(SIM.frete))+'" style="width:110px"></label><span>Total do pedido <b id="simtot" style="font-size:24px;color:var(--red)">'+money(T.tot)+'</b></span></div>'+
+    '<div class="row" style="margin:14px 0 0"><button class="pri sm" id="simbuy">Registrar como compra</button><button class="sm" id="simcot">Salvar como cotação</button><span class="sp"></span><button class="sm" id="simclr">Limpar tudo</button></div></div>';
+  return h;
+}
+function simBind(){
+  const z=$('#simz');if(!z)return;
+  $('#simf').onchange=e=>{simAdd([...e.target.files]);e.target.value=''};
+  z.ondragover=e=>{e.preventDefault();z.classList.add('on')};z.ondragleave=()=>z.classList.remove('on');
+  z.ondrop=e=>{e.preventDefault();z.classList.remove('on');simAdd([...e.dataTransfer.files])};
+  const up=card=>{const i=SIM.itens[+card.dataset.si],c=simCalc(i);card.querySelector('.sp-pac').textContent=money(c.pac);card.querySelector('.sp-tot').textContent=money(c.tot);card.querySelector('.sp-qtd').textContent='('+c.qtd.toLocaleString('pt-BR')+' un.)';const T=simTotais();$('#simpac').textContent=pl(T.pac,'pacote','pacotes')+' · '+T.un.toLocaleString('pt-BR')+' unidades';$('#simsub').textContent=money(T.sub);$('#simtot').textContent=money(T.tot);simSave()};
+  for(const el of $$('[data-sk]'))el.oninput=e=>{const card=e.target.closest('[data-si]');SIM.itens[+card.dataset.si][e.target.dataset.sk]=e.target.value;up(card)};
+  for(const b of $$('[data-sq]'))b.onclick=e=>{const card=e.target.closest('[data-si]'),i=SIM.itens[+card.dataset.si];i.pacotes=Math.max(0,Math.round(num(i.pacotes))+ +b.dataset.sq);card.querySelector('[data-sk=pacotes]').value=i.pacotes;up(card)};
+  for(const b of $$('[data-srm]'))b.onclick=()=>{SIM.itens.splice(+b.dataset.srm,1);simSave();render()};
+  if($('#simfr'))$('#simfr').oninput=e=>{SIM.frete=e.target.value;const T=simTotais();$('#simtot').textContent=money(T.tot);simSave()};
+  const go=buy=>{const its=SIM.itens.filter(i=>simCalc(i).qtd>0&&num(i.preco)>0);if(!its.length){toast('Preencha unidades, preço e pacotes de pelo menos um item.');return}
+    const pel=its.every(i=>/pel[uú]cia/i.test(i.nome));
+    openQ(null,buy,{frete:num(SIM.frete)||'',linha:pel?'pelucia':'',itens:its.map(i=>({nome:String(i.nome||'Brinde').trim(),qtd:simCalc(i).qtd,preco:num(i.preco)}))})};
+  if($('#simbuy'))$('#simbuy').onclick=()=>go(true);
+  if($('#simcot'))$('#simcot').onclick=()=>go(false);
+  if($('#simclr'))$('#simclr').onclick=()=>{const old=SIM;SIM={itens:[],frete:''};simSave();render();toast('Simulação limpa.',()=>{SIM=old;simSave();render()})};
+}
+document.addEventListener('paste',e=>{if(route()!=='compras'||cTab!=='sim'||!e.clipboardData)return;const fs=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();simAdd(fs)}});
 /* ---------- recibo ---------- */
 let recRows=[],recName='';
 function reciboRows(v){
@@ -891,7 +982,8 @@ function vComprados(){
   return h;
 }
 function vCompras(){
-  const tabs='<span class="seg">'+[['lista','Compras'],['comprados','Brindes já comprados'],['cot','Cotações']].map(([k,l])=>'<button data-ctab="'+k+'" class="'+(cTab===k?'on':'')+'">'+l+'</button>').join('')+'</span>';
+  const tabs='<span class="seg">'+[['lista','Compras'],['comprados','Brindes já comprados'],['sim','Simular pedido'],['cot','Cotações']].map(([k,l])=>'<button data-ctab="'+k+'" class="'+(cTab===k?'on':'')+'">'+l+'</button>').join('')+'</span>';
+  if(cTab==='sim')return '<div class="row"><h2 style="margin:0">Simular pedido</h2><span class="sp"></span>'+tabs+'</div>'+vSim();
   if(cTab==='comprados')return '<div class="row"><h2 style="margin:0">Brindes já comprados</h2><span class="sp"></span>'+tabs+'</div>'+vComprados();
   let cs=sorted('compras').filter(isItem);if(fMesC)cs=cs.filter(c=>ym(c.data)===fMesC);
   let h='<div class="row"><h2 style="margin:0">'+(cTab==='cot'?'Cotações':'Compras de brindes')+'</h2><span class="sp"></span>'+tabs+(cTab==='cot'?'':sel('fMesC',[['','Todos os meses'],...months().map(k=>[k,ymLabel(k)])],fMesC))+'<button class="sm" data-q="new">+ Cotação</button><button class="pri sm" data-q="compra">+ Compra</button></div>';
@@ -1000,6 +1092,7 @@ function draw(){
   for(const rb of $$('[data-acc-rm]'))rb.onclick=()=>{F.deleteDoc(F.doc(fdb,'acessos',rb.dataset.accRm)).catch(fail);toast('Acesso de '+uname(rb.dataset.accRm)+' removido.')};
   b('fPt',v=>fPt=v);b('fDe',v=>fDe=v);b('fAte',v=>fAte=v);b('fCat',v=>fCat=v);b('fMesD',v=>fMesD=v);b('fMesC',v=>fMesC=v);
   b('pDe',v=>{pDe=v;per=''});b('pAte',v=>{pAte=v;per=''});b('selAno',v=>ano=+v);
+  simBind();
   const fc=$('#fClr');if(fc)fc.onclick=()=>{fPt=fDe=fAte='';render()};
 }
 addEventListener('hashchange',()=>{if(OLD[location.hash.slice(1)])history.replaceState(null,'','#'+OLD[location.hash.slice(1)]);render()});
