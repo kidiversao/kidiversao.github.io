@@ -541,7 +541,7 @@ function drawColeta(){
     (porMaq&&ms.length>1?'<div class="ln c5 ft"><span>Total</span><span id="s_d"></span><span id="s_p"></span></div>':'')+
     '</div>'+
     '<div class="fg"><label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
-    '<label class="ck w" id="c_okl"><input type="checkbox" id="c_ok"'+(CO.pixOk?' checked':'')+'>O Pix já caiu na conta</label></div>'+
+    '</div>'+
     '<div class="sum3"><div><span class="l">Total apurado</span><b id="s_tot"></b></div><div><span class="l">Comissão do ponto</span><b id="s_com"></b></div><div class="me"><span class="l">Fica para você</span><b id="s_liq"></b></div></div>'+
     '<label>Brindes e pelúcias repostos <span class="hint">(opcional: baixa do estoque e mostra o lucro real)</span></label><div class="sub" id="c_reps" style="margin-top:6px"></div><button type="button" class="sm" id="c_radd" style="margin:-6px 0 14px">+ Outro brinde</button>'+
     '<label>Observações<input id="c_obs" value="'+esc(CO.obs)+'" autocomplete="off"></label>'+
@@ -554,7 +554,6 @@ function drawColeta(){
   if($('#c_td'))$('#c_td').oninput=e=>{CO.td=num(e.target.value);upd()};
   if($('#c_tp'))$('#c_tp').oninput=e=>{CO.tp=num(e.target.value);upd()};
   if($('#c_split'))$('#c_split').onclick=e=>{e.preventDefault();CO.modoTotal=false;CO.partes={};drawColeta()};
-  $('#c_ok').onchange=e=>{CO.pixOk=e.target.checked};
   $('#c_com').oninput=e=>{CO.comEdit=true;CO.com=num(e.target.value);upd(true)};
   $('#c_obs').oninput=e=>{CO.obs=e.target.value};
   $('#c_radd').onclick=()=>{CO.reps.push({produtoId:'',qtd:''});drawReps()};
@@ -575,7 +574,7 @@ function upd(keepCom){
   if(!CO.comEdit)CO.com=Math.round(tot*pct/100);
   if(!keepCom)$('#c_com').value=CO.com?fm(CO.com):'';
   $('#c_comh').textContent=pct?String(pct).replace('.',',')+'% do total ('+money(tot*pct/100)+'), arredondado para o real mais próximo; pode ajustar.':'Este ponto não tem comissão cadastrada.';
-  const sp=coSplit();$('#c_okl').style.display=sp.p>0?'':'none';if($('#s_d')){$('#s_d').textContent=money(sp.d);$('#s_p').textContent=money(sp.p)}
+  const sp=coSplit();if($('#s_d')){$('#s_d').textContent=money(sp.d);$('#s_p').textContent=money(sp.p)}
   $('#s_tot').textContent=money(tot);$('#s_com').textContent=money(CO.com);$('#s_liq').textContent=money(tot-num(CO.com));
 }
 function closeColeta(){$('#ovc').classList.remove('on');CO=null}
@@ -586,7 +585,7 @@ $('#cfm').addEventListener('submit',e=>{
   if(!CO.data){$('#c_err').textContent='Informe a data.';return}
   if(tot<=0){$('#c_err').textContent='Informe quanto saiu das máquinas.';return}
   const o={id:CO.id||uid(),data:CO.data,maquinaId:CO.ponto,dinheiro:r2(tot-pix),pix,comissao:r2(num(CO.com)),obs:String(CO.obs||'').trim()};
-  if(pix>0)o.pixOk=!!CO.pixOk;
+  if(pix>0&&CO.id&&CO.pixOk===false)o.pixOk=false;
   if(!CO.modoTotal)o.partes=maqs(pt(CO.ponto)).map(m=>{const x=CO.partes[m.id]||{},d=r2(num(x.d)),pp=r2(num(x.p));return{maq:m.id,tam:m.tam,dinheiro:d,pix:pp,valor:r2(d+pp)}}).filter(x=>x.valor>0);
   const rs=CO.reps.filter(r=>r.produtoId&&Math.round(num(r.qtd))>0).map(r=>({produtoId:r.produtoId,qtd:Math.round(num(r.qtd))}));
   if(rs.length)o.reps=rs;
@@ -820,7 +819,7 @@ function vColetas(){
   CSV.coletas=['vendas',vs];
   h+='<div class="tbl"><table class="stack"><thead><tr><th>Data</th><th>Ponto</th><th class="n">Apurado</th><th>Pix</th><th class="n">Comissão</th><th class="n">Líquido</th>'+(adm?'<th class="n">Dias</th><th class="n">Líquido/dia</th>':'')+'<th></th></tr></thead><tbody>'+vs.map(v=>{const p=pt(v.maquinaId)||{},c=PD[v.id];
     const det=[...(v.partes||[]).map(x=>maqNome(p,maqs(p).find(y=>y.id===x.maq)||{tam:x.tam})+' '+money(x.valor)),...reps(v).map(r=>r.qtd+'× '+((pr(r.produtoId)||{}).nome||'brinde'))].join(' · ');
-    return '<tr><td>'+brDate(v.data)+'</td><td><b>'+esc(p.nome||'(removido)')+'</b>'+(det?'<br><span class="mut" style="font-size:13px">'+esc(det)+'</span>':'')+(v.obs?'<br><span class="mut" style="font-size:13px">'+esc(v.obs)+'</span>':'')+'</td><td class="n">'+money(bruto(v))+'</td><td>'+(num(v.pix)?money(v.pix)+' '+(pixPend(v)?(adm?'<button class="sm" data-pixok="'+esc(v.id)+'">Confirmar</button>':'<span class="chip warn">a confirmar</span>'):'<span class="chip pos">ok</span>'):'<span class="mut">—</span>')+'</td><td class="n">'+money(v.comissao)+'</td><td class="n"><b>'+money(liq(v))+'</b></td>'+(adm?'<td class="n">'+(c&&c.dias?c.dias:'')+'</td><td class="n">'+(c&&c.lpd!=null?money(c.lpd):'')+'</td>':'')+'<td class="n"><button class="sm" data-rec="'+esc(v.id)+'">Recibo</button> '+(adm?'<button class="sm" data-coled="'+esc(v.id)+'">Editar</button>':'')+'</td></tr>'}).join('')+
+    return '<tr><td>'+brDate(v.data)+'</td><td><b>'+esc(p.nome||'(removido)')+'</b>'+(det?'<br><span class="mut" style="font-size:13px">'+esc(det)+'</span>':'')+(v.obs?'<br><span class="mut" style="font-size:13px">'+esc(v.obs)+'</span>':'')+'</td><td class="n">'+money(bruto(v))+'</td><td>'+(num(v.pix)?money(v.pix)+' '+(pixPend(v)?(adm?'<button class="sm" data-pixok="'+esc(v.id)+'">Confirmar</button>':'<span class="chip warn">a confirmar</span>'):''):'<span class="mut">—</span>')+'</td><td class="n">'+money(v.comissao)+'</td><td class="n"><b>'+money(liq(v))+'</b></td>'+(adm?'<td class="n">'+(c&&c.dias?c.dias:'')+'</td><td class="n">'+(c&&c.lpd!=null?money(c.lpd):'')+'</td>':'')+'<td class="n"><button class="sm" data-rec="'+esc(v.id)+'">Recibo</button> '+(adm?'<button class="sm" data-coled="'+esc(v.id)+'">Editar</button>':'')+'</td></tr>'}).join('')+
     '</tbody><tfoot><tr><td>Total</td><td>'+pl(vs.length,'coleta','coletas')+'</td><td class="n">'+money(sumv(vs,bruto))+'</td><td>'+money(sumv(vs,v=>num(v.pix)))+'</td><td class="n">'+money(sumv(vs,v=>num(v.comissao)))+'</td><td class="n">'+money(sumv(vs,liq))+'</td>'+(adm?'<td></td><td></td>':'')+'<td></td></tr></tfoot></table></div>';
   if(!adm)return h+'<p class="hint">Errou algum valor? Peça ao administrador para corrigir.</p>';
   return h+csvBtns('coletas');
@@ -852,7 +851,7 @@ function vFinanceiro(){
   let h='<div class="row"><h2 style="margin:0">Financeiro</h2><span class="sp"></span><button class="sm" data-conf="1">Conferir caixa</button><button class="sm" data-new="despesas" data-cat="apagar">+ Conta a pagar</button><button class="pri sm" data-new="despesas">+ Despesa</button></div>';
   h+='<div class="kpis"><div class="kpi hi"><div class="l">Caixa atual</div><div class="num">'+money(C.v)+'</div><div class="d">Saldo inicial '+money(C.ini)+' + coletas '+money(C.ent)+' − saídas '+money(C.sai)+'</div></div>'+
     '<div class="kpi"><div class="l">A pagar</div><div class="num">'+money(sumv(ab,c=>num(c.valor)))+'</div><div class="d">'+(ab.length?pl(ab.length,'conta','contas')+(ab.some(c=>c.vence&&c.vence<t)?' · <span class="neg">'+ab.filter(c=>c.vence&&c.vence<t).length+' vencida(s)</span>':''):'nenhuma conta em aberto')+'</div></div>'+
-    '<div class="kpi"><div class="l">A receber</div><div class="num">'+money(C.pix)+'</div><div class="d">Pix ainda não confirmado</div></div>'+
+    (C.pix>0?'<div class="kpi"><div class="l">A receber</div><div class="num">'+money(C.pix)+'</div><div class="d">Pix ainda não confirmado</div></div>':'')+
     '<div class="kpi"><div class="l">Visual Mídia</div><div class="num">'+money(Math.max(0,C.deveVM))+'</div><div class="d">'+(C.deveVM>0.004?'a devolver</div><div class="row"><button class="sm" data-new="despesas" data-cat="devolucao">Registrar devolução</button></div>':'nada a devolver</div>')+'</div></div>';
   h+='<p class="mut" style="font-size:13px;margin:0 0 4px">'+(conf.length?'Última conferência: '+brDate(conf[0].data)+', você contou '+money(conf[0].contado)+' e o sistema dizia '+money(conf[0].esperado)+' (diferença '+money(num(conf[0].contado)-num(conf[0].esperado))+').':'Caixa nunca conferido. Conferir é opcional e não muda o saldo.')+'</p>';
   if(ab.length)h+='<div class="sec"><h3>Contas a pagar</h3><div class="tbl"><table class="stack"><thead><tr><th>Vencimento</th><th>Conta</th><th class="n">Valor</th><th></th></tr></thead><tbody>'+ab.map(c=>{const v=c.vence&&c.vence<t;return '<tr><td>'+(c.vence?'<span class="'+(v?'neg':'')+'">'+brDate(c.vence)+(v?' · vencida':'')+'</span>':'—')+'</td><td>'+esc(c.descricao)+' <span class="chip">'+esc(CATS[c.categoria]||c.categoria)+'</span></td><td class="n"><b>'+money(c.valor)+'</b></td><td class="n"><button class="sm pri" data-pagar="'+esc(c.id)+'">Paguei hoje</button> <button class="sm" data-edit="despesas:'+esc(c.id)+'">Editar</button></td></tr>'}).join('')+'</tbody></table></div></div>';
