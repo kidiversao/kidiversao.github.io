@@ -143,6 +143,11 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .simc img{width:120px;height:120px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--line)}
 .simf{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) repeat(2,minmax(0,1fr));gap:8px}
 .simf .w{grid-column:1/-1}
+.zbox{overflow:auto;max-height:72vh;background:#fff;border:1px solid var(--line);border-radius:10px;text-align:center}
+.zbox img{max-width:100%;max-height:70vh;cursor:zoom-in;display:block;margin:auto}
+.zbox img.full{max-width:none;max-height:none;cursor:zoom-out}
+.warnbox{background:#fff7e6;border:1px solid #f0c36d;border-radius:10px;padding:10px 12px;font-size:14px}
+.zbtn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:600;font-size:14px;cursor:pointer;background:var(--sf)}
 .qty{display:inline-flex;align-items:center;gap:6px}.qty input{width:70px;text-align:center}.qty button{width:40px;padding:0}
 .simt{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}.simt b{font-size:18px}
 @media(max-width:640px){.simc{grid-template-columns:1fr}.simc img{width:100%;height:160px}.simf{grid-template-columns:1fr 1fr}.simf .nm{grid-column:1/-1}}
@@ -187,6 +192,10 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 <div class="row" style="margin:0 0 8px"><label class="ck"><input type="checkbox" id="l_grp" checked>Separar por tipo</label><label class="ck"><input type="checkbox" id="l_un" checked>Mostrar total de unidades</label></div>
 <textarea id="l_txt" rows="14" style="width:100%;font:inherit;font-size:15px;line-height:1.5"></textarea>
 <div class="row"><button class="pri" id="l_wa">Enviar no WhatsApp</button><button id="l_copy">Copiar</button><button id="l_share" style="display:none">Compartilhar</button><span class="sp"></span><button id="l_close">Fechar</button></div></div></div>
+<div class="ov" id="ovz"><div class="dlg wide" style="max-width:1100px"><div class="row" style="margin:0 0 10px"><h2 id="z_t" style="margin:0"></h2><span class="sp"></span><button id="z_prev" aria-label="Imagem anterior">‹ Anterior</button><button id="z_next" aria-label="Próxima imagem">Próxima ›</button><button id="z_close">Fechar</button></div>
+<p id="z_aviso" class="warnbox" style="display:none;margin:0 0 10px">Esta imagem foi colada antes desta atualização e ficou guardada pequena. Para ver em tamanho grande, cole a imagem de novo aqui (Ctrl+V) ou toque em <b>Trocar imagem</b>. O nome, o preço e os pacotes continuam os mesmos.</p>
+<div class="zbox"><img id="z_img" alt=""></div>
+<div class="row"><span class="hint">Toque na imagem para ver no tamanho real; no celular, use dois dedos para aproximar.</span><span class="sp"></span><label class="zbtn">Trocar imagem<input type="file" id="z_file" accept="image/*" style="display:none"></label></div></div></div>
 <div class="toast" id="toast"><span id="tmsg"></span><button class="sm" id="tundo">Desfazer</button></div>
 <script src="firebase-config.js"></script>
 <script>
@@ -731,6 +740,7 @@ async function simAdd(files){
     if(!f.type.startsWith('image/'))continue;
     const url=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(f)});
     const im=await loadImg(url),it={id:uid(),thumb:canvasOf(im,Math.min(240,im.width)).toDataURL('image/jpeg',.75),nome:'',un:'',preco:'',pacotes:1,st:'lendo'};
+    await imgPut(it.id,canvasOf(im,Math.min(1800,im.width)).toDataURL('image/jpeg',.88));
     SIM.itens.push(it);simSave();render();
     (async()=>{try{const w=await ocrWorker();const c=canvasOf(im,Math.min(2600,im.width*3));const r=await w.recognize(c);const o=lerTexto(r.data.text||'');
       if(o.nome&&!it.nome)it.nome=o.nome;if(o.un&&!it.un)it.un=o.un;if(o.preco&&!it.preco){if(o.precoPacote&&o.un)it.preco=r2(o.preco/o.un);else it.preco=o.preco}
@@ -746,7 +756,7 @@ function vSim(){
     '<label class="simz" id="simz"><b style="color:var(--ink)">Cole a imagem (Ctrl+V)</b> ou toque para escolher<br><span class="hint">Pode colar várias, uma de cada vez.</span><input type="file" id="simf" accept="image/*" multiple style="display:none"></label>';
   if(!SIM.itens.length)return h+'<div class="empty">Nenhum item ainda.</div>';
   const card=(i,k)=>{const c=simCalc(i);
-    return '<div class="card" data-si="'+k+'"><div class="simc"><img src="'+esc(i.thumb)+'" alt=""><div><div class="simf"><label class="nm">Brinde<input data-sk="nome" value="'+esc(i.nome)+'" placeholder="'+(i.st==='lendo'?'Lendo a imagem…':'Nome')+'" autocomplete="off"></label><label>Tipo<select data-sk="tipo">'+SIMT.map(([a,b])=>'<option value="'+a+'"'+(simTipo(i)===a?' selected':'')+'>'+b+'</option>').join('')+'</select></label><label>Un. por pacote<input data-sk="un" inputmode="numeric" value="'+esc(i.un)+'"></label><label>Preço por unidade<input data-sk="preco" inputmode="decimal" value="'+esc(typeof i.preco==='number'?i.preco.toFixed(2).replace('.',','):i.preco)+'"></label></div>'+
+    return '<div class="card" data-si="'+k+'"><div class="simc"><img src="'+esc(i.thumb)+'" alt="Ampliar imagem" data-szoom="'+k+'" style="cursor:zoom-in" title="Toque para ampliar"><div><div class="simf"><label class="nm">Brinde<input data-sk="nome" value="'+esc(i.nome)+'" placeholder="'+(i.st==='lendo'?'Lendo a imagem…':'Nome')+'" autocomplete="off"></label><label>Tipo<select data-sk="tipo">'+SIMT.map(([a,b])=>'<option value="'+a+'"'+(simTipo(i)===a?' selected':'')+'>'+b+'</option>').join('')+'</select></label><label>Un. por pacote<input data-sk="un" inputmode="numeric" value="'+esc(i.un)+'"></label><label>Preço por unidade<input data-sk="preco" inputmode="decimal" value="'+esc(typeof i.preco==='number'?i.preco.toFixed(2).replace('.',','):i.preco)+'"></label></div>'+
       '<div class="simt"><span class="qty"><button type="button" class="sm" data-sq="-1" aria-label="Menos um pacote">−</button><input data-sk="pacotes" inputmode="numeric" value="'+esc(i.pacotes)+'" aria-label="Pacotes"><button type="button" class="sm" data-sq="1" aria-label="Mais um pacote">+</button></span><span class="mut">pacote(s)</span>'+
       '<span>Por pacote <b class="sp-pac">'+money(c.pac)+'</b></span><span>Total <b class="sp-tot" style="color:var(--red)">'+money(c.tot)+'</b> <span class="mut sp-qtd">('+c.qtd.toLocaleString('pt-BR')+' un.)</span></span><span class="sp"></span>'+
       (i.st==='lendo'?'<span class="chip blue">lendo a imagem…</span>':i.st==='falta'?'<span class="chip warn">confira: não li tudo</span>':i.st==='erro'?'<span class="chip warn">não consegui ler, preencha</span>':'')+'<button type="button" class="sm" data-srm="'+k+'">Remover</button></div></div></div></div>'};
@@ -773,7 +783,8 @@ function simBind(){
   if($('#simord'))$('#simord').onchange=e=>{SIM.ord=e.target.value;simSave();render()};
   if($('#simgrp'))$('#simgrp').onchange=e=>{SIM.grp=e.target.checked;simSave();render()};
   for(const b of $$('[data-sq]'))b.onclick=e=>{const card=e.target.closest('[data-si]'),i=SIM.itens[+card.dataset.si];i.pacotes=Math.max(0,Math.round(num(i.pacotes))+ +b.dataset.sq);card.querySelector('[data-sk=pacotes]').value=i.pacotes;up(card)};
-  for(const b of $$('[data-srm]'))b.onclick=()=>{SIM.itens.splice(+b.dataset.srm,1);simSave();render()};
+  for(const im of $$('[data-szoom]'))im.onclick=()=>zoomSim(+im.dataset.szoom);
+  for(const b of $$('[data-srm]'))b.onclick=()=>{imgDel(SIM.itens[+b.dataset.srm].id);SIM.itens.splice(+b.dataset.srm,1);simSave();render()};
   if($('#simfr'))$('#simfr').oninput=e=>{SIM.frete=e.target.value;const T=simTotais();$('#simtot').textContent=money(T.tot);simSave()};
   const go=buy=>{const its=SIM.itens.filter(i=>simCalc(i).qtd>0&&num(i.preco)>0);if(!its.length){toast('Preencha unidades, preço e pacotes de pelo menos um item.');return}
     const pel=its.every(i=>/pel[uú]cia/i.test(i.nome));
@@ -783,6 +794,36 @@ function simBind(){
   if($('#simlst'))$('#simlst').onclick=()=>{if(!SIM.itens.some(i=>simCalc(i).n>0)){toast('Coloque pelo menos 1 pacote em algum item.');return}$('#l_txt').value=simLista();$('#ovl').classList.add('on')};
   if($('#simclr'))$('#simclr').onclick=()=>{const old=SIM;SIM={itens:[],frete:''};simSave();render();toast('Simulação limpa.',()=>{SIM=old;simSave();render()})};
 }
+/* imagens grandes do simulador ficam no IndexedDB do aparelho (cabem muito mais que no localStorage) */
+let idbP=null;
+const idb=()=>idbP||(idbP=new Promise((ok,no)=>{const r=indexedDB.open('kd-sim-img',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
+const imgPut=async(k,v)=>{try{const d=await idb();await new Promise(ok=>{const t=d.transaction('img','readwrite');t.objectStore('img').put(v,k);t.oncomplete=ok;t.onerror=ok})}catch(e){}};
+const imgGet=async k=>{try{const d=await idb();return await new Promise(ok=>{const r=d.transaction('img').objectStore('img').get(k);r.onsuccess=()=>ok(r.result||null);r.onerror=()=>ok(null)})}catch(e){return null}};
+const imgDel=async k=>{try{const d=await idb();d.transaction('img','readwrite').objectStore('img').delete(k)}catch(e){}};
+let zk=-1;
+async function zoomSim(k){
+  const i=SIM.itens[k];if(!i)return;zk=k;
+  const big=await imgGet(i.id);
+  $('#z_t').textContent=i.nome||'Imagem';
+  const im=$('#z_img');im.src=big||i.thumb;im.classList.remove('full');
+  $('#z_aviso').style.display=big?'none':'';
+  $('#z_prev').disabled=k<=0;$('#z_next').disabled=k>=SIM.itens.length-1;
+  $('#ovz').classList.add('on');
+}
+async function trocarImg(f){
+  const i=SIM.itens[zk];if(!i||!f||!f.type.startsWith('image/'))return;
+  const url=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(f)});
+  const im=await loadImg(url);i.thumb=canvasOf(im,Math.min(240,im.width)).toDataURL('image/jpeg',.75);
+  await imgPut(i.id,canvasOf(im,Math.min(1800,im.width)).toDataURL('image/jpeg',.88));simSave();render();zoomSim(zk);toast('Imagem trocada.');
+}
+document.addEventListener('change',e=>{if(e.target.id==='z_file'){trocarImg(e.target.files[0]);e.target.value=''}});
+document.addEventListener('click',e=>{const id=e.target.id;
+  if(id==='z_close'||id==='ovz'){$('#ovz').classList.remove('on');zk=-1}
+  else if(id==='z_img')e.target.classList.toggle('full');
+  else if(id==='z_prev'&&zk>0)zoomSim(zk-1);
+  else if(id==='z_next'&&zk<SIM.itens.length-1)zoomSim(zk+1);
+});
+document.addEventListener('keydown',e=>{if(zk<0||!$('#ovz').classList.contains('on'))return;if(e.key==='Escape'){$('#ovz').classList.remove('on');zk=-1}else if(e.key==='ArrowLeft'&&zk>0)zoomSim(zk-1);else if(e.key==='ArrowRight'&&zk<SIM.itens.length-1)zoomSim(zk+1)});
 function simLista(){
   const grp=$('#l_grp').checked,un=$('#l_un').checked;
   const its=SIM.itens.filter(i=>simCalc(i).n>0);
@@ -801,7 +842,7 @@ document.addEventListener('click',async e=>{const id=e.target.id;
   else if(id==='l_share'){try{await navigator.share({text:$('#l_txt').value})}catch(x){}}
 });
 if(navigator.share)addEventListener('load',()=>{const b=$('#l_share');if(b)b.style.display=''});
-document.addEventListener('paste',e=>{if(route()!=='compras'||cTab!=='sim'||!e.clipboardData)return;const fs=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();simAdd(fs)}});
+document.addEventListener('paste',e=>{if(route()!=='compras'||cTab!=='sim'||!e.clipboardData)return;const fs=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();if(zk>=0&&$('#ovz').classList.contains('on'))trocarImg(fs[0]);else simAdd(fs)}});
 /* ---------- recibo ---------- */
 let recRows=[],recName='';
 function reciboRows(v){
