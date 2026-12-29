@@ -883,7 +883,7 @@ function vComprados(){
   if(!J.length)return '<div class="empty">Nenhum brinde comprado ainda.</div>';
   let h='<p class="mut" style="margin-top:-4px;font-size:14px">A última compra de cada brinde. Marque os que quer comprar de novo e toque em <b>Repetir compra</b>: abre a compra já preenchida com a quantidade, o preço e o fornecedor da última vez, para você só ajustar.</p>'+
     '<div class="row"><button class="pri sm" id="rep" '+(marc.size?'':'disabled')+'>Repetir compra'+(marc.size?' ('+marc.size+')':'')+'</button>'+(marc.size?'<button class="sm" id="repx">Desmarcar</button>':'')+'</div>';
-  for(const [t,l] of [['1','Bolinhas 1 polegada'],['2','Bolinhas 2 polegadas'],['p','Pelúcias'],['','Outros']]){
+  for(const [t,l] of [['1','Cápsulas 1"'],['2','Cápsulas 2"'],['p','Pelúcias'],['','Outros']]){
     const a=J.filter(x=>t?x.p.tam===t:!['1','2','p'].includes(x.p.tam));if(!a.length)continue;
     h+='<div class="sec" style="margin-top:18px"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">'+l+'</h3><span class="sp"></span><button class="sm" data-marcg="'+t+'">Marcar todos</button></div><div class="tbl"><table class="stack"><thead><tr><th></th><th>Brinde</th><th>Última compra</th><th class="n">Qtd</th><th class="n">Preço un.</th><th class="n">Custo final un.</th><th class="n">Em estoque</th><th></th></tr></thead><tbody>'+a.map(x=>
       '<tr><td><input type="checkbox" data-marc="'+esc(x.p.id)+'"'+(marc.has(x.p.id)?' checked':'')+' aria-label="Marcar '+esc(x.p.nome)+'" style="width:20px;min-height:20px"></td><td><b>'+esc(x.p.nome)+'</b><br><span class="mut" style="font-size:13px">'+pl(x.vezes,'compra','compras')+' · '+x.total.toLocaleString('pt-BR')+' no total</span></td><td>'+brDate(x.u.data)+(x.forn?'<br><span class="mut" style="font-size:13px">'+esc(x.forn)+'</span>':'')+'</td><td class="n">'+x.qtd+'</td><td class="n">'+(x.preco!=null?munit(x.preco):'—')+'</td><td class="n">'+(x.unit?munit(x.unit):'')+'</td><td class="n">'+(x.saldo!=null?x.saldo.toLocaleString('pt-BR'):'')+'</td><td class="n"><button class="sm" data-rep1="'+esc(x.p.id)+'">Comprar de novo</button></td></tr>').join('')+'</tbody></table></div></div>';
@@ -921,7 +921,7 @@ function vCompras(){
 function vEstoque(){
   let h='<div class="row"><h2 style="margin:0">Estoque de brindes</h2><span class="sp"></span><button class="pri sm" data-new="produtos">+ Brinde</button></div>';
   if(!S.produtos.length)return h+'<div class="empty">Cadastre os brindes. O estoque é: comprado − reposto nas coletas.</div>';
-  const E=estoque(),G=[['1','Bolinhas 1 polegada'],['2','Bolinhas 2 polegadas'],['p','Pelúcias'],['','Outros']];
+  const E=estoque(),G=[['1','Cápsulas 1"'],['2','Cápsulas 2"'],['p','Pelúcias'],['','Outros']];
   h+='<p class="mut" style="margin-top:-4px;font-size:14px">Saldo = comprado − reposto nas coletas ± ajuste. Para acertar com a contagem, edite o brinde e use o <b>ajuste de saldo</b>.</p>';
   for(const [t,l] of G){const a=E.filter(p=>t?p.tam===t:!['1','2','p'].includes(p.tam));if(!a.length)continue;
     h+='<div class="sec" style="margin-top:18px"><h3>'+l+' <span class="mut" style="font-weight:500">· '+sumv(a,p=>p.saldo).toLocaleString('pt-BR')+' em estoque</span></h3><div class="tbl"><table class="stack"><thead><tr><th>Brinde</th><th class="n">Comprado</th><th class="n">Reposto</th><th class="n">Ajuste</th><th class="n">Saldo</th><th class="n">Custo médio</th><th></th></tr></thead><tbody>'+a.map(p=>
