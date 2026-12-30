@@ -18,9 +18,9 @@ service cloud.firestore {
       allow write: if admin();
     }
 
-    // Administrador: tudo nas coleções do sistema.
+    // Administrador: tudo nas coleções do sistema (backups = cópias automáticas, só o administrador vê).
     match /{col}/{id} {
-      allow read, write: if admin() && col in ['maquinas', 'produtos', 'compras', 'vendas', 'config', 'cotacoes'];
+      allow read, write: if admin() && col in ['maquinas', 'produtos', 'compras', 'vendas', 'config', 'cotacoes', 'backups'];
     }
 
     // Coletor: vê máquinas, produtos e ajustes; cria coletas e lê só as que ele mesmo lançou.

@@ -381,12 +381,38 @@ async function resolveRole(){
 function subscribe(){
   const want=role==='admin'?KEYS:['maquinas','produtos','config'];
   const ok=new Set(),need=want.length+1;status('Carregando…');
-  const done=(k,snap)=>{if(!snap.metadata.fromCache)ok.add(k);netStatus(ok.size>=need)};
+  const done=(k,snap)=>{if(!snap.metadata.fromCache)ok.add(k);netStatus(ok.size>=need);if(role==='admin'&&ok.size>=need)agendaBackup()};
   const err=e=>{status('Erro');note('Erro ao ler os dados ('+esc(e&&e.code)+'). Recarregue a página.')};
   for(const k of want)unsubs.push(F.onSnapshot(F.collection(fdb,k),snap=>{S[k]=snap.docs.map(d=>limpa({id:d.id,...d.data()}));done(k,snap);render()},err));
   if(role==='admin')unsubs.push(F.onSnapshot(F.collection(fdb,'acessos'),snap=>{ACC=snap.docs.map(d=>({id:d.id,...d.data()}));done('acessos',snap);render()},err));
   else unsubs.push(F.onSnapshot(F.query(F.collection(fdb,'vendas'),F.where('criadoPor','==',me.uid)),snap=>{S.vendas=snap.docs.map(d=>limpa({id:d.id,...d.data()}));done('vendas',snap);render()},err));
 }
+/* ---------- backup automático ----------
+   Sempre que entra (ou muda) uma coleta, o aparelho de um administrador guarda uma cópia completa
+   em backups/{id}. Ficam as 30 mais recentes; a lista fica em config/backup. Quem lança pelo link do
+   operador não lê tudo, então a cópia sai quando um administrador abre o sistema depois. */
+const BK_MAX=30;let bkT=0,bkErr='';
+const bkMeta=()=>S.config.find(x=>x.id==='backup')||{};
+const bkChave=()=>S.vendas.length+'|'+S.vendas.reduce((m,v)=>String(v.atualizado||v.criadoEm||v.data||'')>m?String(v.atualizado||v.criadoEm||v.data||''):m,'');
+const bkDados=()=>{const o={};for(const k of KEYS)o[k]=k==='config'?S[k].filter(x=>x.id!=='backup'):S[k];return o};
+function agendaBackup(){clearTimeout(bkT);bkT=setTimeout(()=>{if(S.vendas.length&&bkMeta().chave!==bkChave())fazBackup('coleta')},4000)}
+async function fazBackup(motivo){
+  const agora=new Date(),id=agora.toISOString().replace(/[:.]/g,'-'),meta=bkMeta(),chave=bkChave(),json=JSON.stringify(bkDados());
+  try{
+    await F.setDoc(F.doc(fdb,'backups',id),{criado:agora.toISOString(),por:uname(me.email),motivo,resumo:S.maquinas.length+' pontos · '+S.vendas.length+' coletas · '+S.compras.length+' lançamentos',dados:json});
+    const ids=[id,...(meta.ids||[]).filter(x=>x!==id)],sobra=ids.slice(BK_MAX);
+    await F.setDoc(F.doc(fdb,'config','backup'),{chave,ultimo:id,em:agora.toISOString(),ids:ids.slice(0,BK_MAX)});
+    for(const x of sobra)F.deleteDoc(F.doc(fdb,'backups',x)).catch(()=>{});
+    bkErr='';
+    if(localStorage.getItem('kd-autodl')==='1')saveFile('backup-kidiversao-'+id.slice(0,16)+'.json',new Blob([json],{type:'application/json'}));
+    if(motivo==='manual')toast('Cópia de segurança guardada.');
+  }catch(e){bkErr=e&&e.code||String(e);if(motivo==='manual')toast('Não deu para guardar a cópia ('+bkErr+').');render()}
+}
+async function baixaBackup(id){
+  try{const d=await F.getDoc(F.doc(fdb,'backups',id));if(!d.exists()){toast('Cópia não encontrada.');return}
+    saveFile('backup-kidiversao-'+id.slice(0,16)+'.json',new Blob([d.data().dados],{type:'application/json'}))}catch(e){toast('Não deu para baixar ('+(e.code||e.message)+').')}
+}
+const bkQuando=id=>{const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d)-(\d\d)/.exec(id||'');if(!m)return id;const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'})+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
 const limpa=o=>{if(typeof o.obs==='string')o.obs=o.obs.replace(/ do Money Manager/gi,'');return o};
 function netStatus(synced){status(!navigator.onLine?'Offline: salvando no aparelho':synced?'Sincronizado':'Sincronizando…')}
 addEventListener('online',()=>role&&netStatus(true));addEventListener('offline',()=>role&&netStatus(false));
@@ -1421,9 +1447,18 @@ function vAjustes(){
     '<div class="card"><b class="n1">Link do operador</b><span>Quem faz a coleta abre este link no celular, entra com o usuário de <b>coletor</b> e só vê a tela de lançar coletas.</span><input readonly value="'+esc(opLink())+'" onclick="this.select()" style="font-size:13px">'+
       (ACC.some(a=>a.papel==='coletor')?'<label>Enviar para'+sel('opu',ACC.filter(a=>a.papel==='coletor').map(a=>[uname(a.id),uname(a.id)]),'').replace('class="f"','')+'</label>':'<span class="hint">Crie primeiro um usuário <b>Coletor</b> em Acessos, ao lado.</span>')+
       '<div class="row"><button class="sm" id="opcp">Copiar link</button>'+(ACC.some(a=>a.papel==='coletor')?'<button class="pri sm" id="opwa">Enviar no WhatsApp</button>':'')+'<a class="sm btnl" href="#operador">Ver como o operador</a></div><span class="hint">A senha não vai na mensagem: passe para ele pessoalmente.</span></div>'+
-    '<div class="card"><b class="n1">Backup</b><span>'+S.maquinas.length+' pontos · '+S.produtos.length+' brindes · '+S.vendas.length+' coletas · '+S.compras.length+' lançamentos · '+S.cotacoes.length+' cotações</span><div class="row"><button class="sm" id="bkp">Baixar backup (JSON)</button></div>'+
+    bkCard()+'<div class="card"><b class="n1">Backup</b><span>'+S.maquinas.length+' pontos · '+S.produtos.length+' brindes · '+S.vendas.length+' coletas · '+S.compras.length+' lançamentos · '+S.cotacoes.length+' cotações</span><div class="row"><button class="sm" id="bkp">Baixar backup (JSON)</button></div>'+
     '<details><summary>Importar backup</summary><p class="hint">Escolha o arquivo .json ou cole o conteúdo abaixo. Registros com o mesmo id são substituídos.</p><input type="file" id="impf" accept=".json,application/json" style="margin:4px 0 8px"><textarea id="impt" placeholder="{ &quot;maquinas&quot;: [...] }"></textarea><div class="row"><button class="sm" id="impb">Importar</button><span class="hint" id="imph"></span></div></details></div></div>';
 }
+function bkCard(){const m=bkMeta(),ids=m.ids||[];
+  return '<div class="card"><b class="n1">Backup automático</b>'+
+    (bkErr==='permission-denied'?'<span class="neg"><b>Falta liberar nas regras do Firebase.</b></span><span class="hint">No Console do Firebase, em Firestore → Regras, acrescente <b>\'backups\'</b> na lista de coleções do administrador e publique. Depois toque em “Fazer cópia agora”.</span>':bkErr?'<span class="neg">Última tentativa falhou ('+esc(bkErr)+').</span>':'')+
+    '<span>'+(m.ultimo?'Última cópia: <b>'+esc(bkQuando(m.ultimo))+'</b>':'Nenhuma cópia ainda.')+'</span>'+
+    '<span class="hint">Depois de cada coleta nova, o sistema guarda sozinho uma cópia de tudo. Ficam as '+BK_MAX+' mais recentes.</span>'+
+    '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="bkdl" style="width:auto;min-height:0"'+(localStorage.getItem('kd-autodl')==='1'?' checked':'')+'> Também baixar o arquivo neste aparelho</label>'+
+    '<div class="row" style="margin:4px 0 0"><button class="sm" id="bknow">Fazer cópia agora</button></div>'+
+    (ids.length?'<details><summary>Cópias guardadas ('+ids.length+')</summary><div style="display:grid;gap:4px;margin-top:6px">'+ids.map(id=>'<div class="row" style="margin:0;justify-content:space-between"><span>'+esc(bkQuando(id))+'</span><button class="sm" data-bkget="'+esc(id)+'">Baixar</button></div>').join('')+'</div><p class="hint">Para voltar uma cópia: baixe e use “Importar backup”, no quadro ao lado.</p></details>':'')+
+  '</div>'}
 let impPending=null;
 async function doImport(){
   const h=$('#imph');let o;
@@ -1447,6 +1482,9 @@ function draw(){
   const b=(id,fn)=>{const e=$('#'+id);if(e)e.onchange=()=>{fn(e.value);render()}};
   const bk=$('#bkp');if(bk)bk.onclick=()=>saveFile('backup-kidiversao-'+today()+'.json',new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));
   const ib=$('#impb');if(ib)ib.onclick=doImport;
+  const bn=$('#bknow');if(bn)bn.onclick=()=>fazBackup('manual');
+  const bd=$('#bkdl');if(bd)bd.onchange=()=>{localStorage.setItem('kd-autodl',bd.checked?'1':'0');toast(bd.checked?'Este aparelho vai baixar o arquivo a cada cópia.':'Este aparelho não vai mais baixar o arquivo.')};
+  for(const g of $$('[data-bkget]'))g.onclick=()=>baixaBackup(g.dataset.bkget);
   const iff=$('#impf');if(iff)iff.onchange=async()=>{const f=iff.files[0];if(f){$('#impt').value=await f.text();impPending=null;$('#imph').textContent='Arquivo carregado: clique em Importar.'}};
   const af=$('#accf');if(af)af.onsubmit=criarUsuario;
   for(const rb of $$('[data-acc-rm]'))rb.onclick=()=>{F.deleteDoc(F.doc(fdb,'acessos',rb.dataset.accRm)).catch(fail);toast('Acesso de '+uname(rb.dataset.accRm)+' removido.')};
