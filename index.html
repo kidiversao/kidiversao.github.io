@@ -134,7 +134,7 @@ textarea{min-height:120px;font:13px ui-monospace,Menlo,monospace}
 details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .rc{background:#fff;color:#111;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;border-radius:6px;padding:18px 16px;max-width:340px;margin:12px auto;box-shadow:0 2px 12px rgba(0,0,0,.15)}
 .rc .c{text-align:center}.rc hr{border:0;border-top:1px dashed #888;margin:10px 0}
-.rc .l{display:grid;grid-template-columns:minmax(0,1fr) 1.2em auto;gap:0 6px;align-items:baseline}.rc .l span:last-child{white-space:nowrap;text-align:right}.rc .l .s{text-align:center}.rc .l.big{font-size:inherit}.rc .l.m{grid-template-columns:minmax(0,1fr) 1.5ch 12ch}.rc .l.tot{border-top:1px solid #111;margin-top:6px;padding-top:6px}
+.rc .l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:baseline}.rc .l span:last-child{white-space:nowrap;text-align:right}.rc .l .s{text-align:center}.rc .l.big{font-size:inherit}.rc .l.m{grid-template-columns:minmax(0,1fr) 1.5ch 2.5ch 9ch}.rc .l.tot{border-top:1px solid #111;margin-top:6px;padding-top:6px}
 .rc .big{font-weight:700;font-size:16px}.rc .sig{margin-top:34px;border-top:1px solid #111;text-align:center;font-size:12px;padding-top:4px}
 .flux th:first-child,.flux td:first-child{position:sticky;left:0;background:var(--sf);z-index:1}
 .flux thead th:first-child,.flux tfoot td:first-child{background:var(--sf2)}
@@ -1091,6 +1091,8 @@ if(navigator.share)addEventListener('load',()=>{const b=$('#l_share');if(b)b.sty
 document.addEventListener('paste',e=>{if(route()!=='compras'||cTab!=='sim'||!e.clipboardData)return;const fs=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();if(zk>=0&&$('#ovz').classList.contains('on'))trocarImg(fs[0]);else simAdd(fs)}});
 /* ---------- recibo ---------- */
 let recRows=[],recName='';
+/* separa "R$" do número, para alinhar o R$ numa coluna e os números em outra */
+const rsSplit=b=>{const m=/^(-?)R\$\s*(.*)$/.exec(String(b));return m?{cur:'R$',n:m[1]+m[2]}:null};
 function reciboRows(v){
   const c=cfg(),p=pt(v.maquinaId)||{},pct=num(p.comissaoPct),R=[];
   R.push({t:'c',a:c.nomeOp||'Kidiversão',bold:1});if(c.contato)R.push({t:'c',a:c.contato});if(c.documento)R.push({t:'c',a:c.documento});
@@ -1110,22 +1112,32 @@ function showRecibo(v){
   const sh=!!(navigator.canShare&&window.File&&navigator.canShare({files:[new File(['x'],'x.pdf',{type:'application/pdf'})]}));
   $('#rpdf').textContent=sh?'Enviar PDF':'Baixar PDF';$('#rpdf').dataset.share=sh?'1':'';
   recRows=reciboRows(v);recName='recibo-'+((pt(v.maquinaId)||{}).nome||'ponto').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-')+'-'+v.data+'.pdf';
-  $('#rcpt').innerHTML='<div class="rc">'+recRows.map(r=>r.t==='hr'?'<hr>':r.t==='c'?'<div class="c'+(r.bold?' big':'')+'">'+esc(r.a)+'</div>':r.t==='l'?'<div class="l'+(r.bold?' big':'')+(r.top?' tot':'')+(/^-?R\$/.test(String(r.b))?' m':'')+'"><span>'+esc(r.a)+'</span><span class="s">'+esc(r.s||'')+'</span><span>'+esc(r.b)+'</span></div>':r.t==='sig'?'<div class="sig">'+esc(r.a)+'</div>':'<div>'+esc(r.a)+'</div>').join('')+'</div>';
+  $('#rcpt').innerHTML='<div class="rc">'+recRows.map(r=>r.t==='hr'?'<hr>':r.t==='c'?'<div class="c'+(r.bold?' big':'')+'">'+esc(r.a)+'</div>':r.t==='l'?'<div class="l'+(r.bold?' big':'')+(r.top?' tot':'')+(rsSplit(r.b)?' m':'')+'"><span>'+esc(r.a)+'</span>'+(rsSplit(r.b)?'<span class="s">'+esc(r.s||'')+'</span><span>R$</span><span>'+esc(rsSplit(r.b).n)+'</span>':'<span>'+esc(r.b)+'</span>')+'</div>':r.t==='sig'?'<div class="sig">'+esc(r.a)+'</div>':'<div>'+esc(r.a)+'</div>').join('')+'</div>';
   $('#ovr').classList.add('on');
 }
-const recText=()=>recRows.map(r=>r.t==='hr'?'--------------------':r.t==='l'?(r.bold?'*'+r.a+':* ':r.a+': ')+(r.s?r.s+' ':'')+r.b:r.t==='sig'?'\n____________________\n'+r.a:(r.bold?'*'+r.a+'*':r.a)).join('\n');
+/* texto para o WhatsApp: vai entre ``` (letra de largura fixa), então as colunas ficam alinhadas */
+const recText=()=>{const W=32,L=[],nw=Math.max(0,...recRows.map(r=>r.t==='l'&&rsSplit(r.b)?rsSplit(r.b).n.length:0));
+  for(const r of recRows){
+    if(r.t==='hr'){L.push('-'.repeat(W));continue}
+    if(r.t==='c'){const t=String(r.a);L.push(' '.repeat(Math.max(0,Math.floor((W-t.length)/2)))+t);continue}
+    if(r.t==='l'){const m=rsSplit(r.b);
+      if(m){if(r.top)L.push('-'.repeat(W));const tail=(r.s||' ')+' R$ '+m.n.padStart(nw);L.push(String(r.a).slice(0,W-tail.length-1).padEnd(W-tail.length)+tail)}
+      else{const a=String(r.a),b=String(r.b);L.push(a.length+b.length+1<=W?a+' '.repeat(W-a.length-b.length)+b:a+': '+b)}
+      continue}
+    L.push(String(r.a))}
+  return '```\n'+L.join('\n')+'\n```'};
 $('#rclose').onclick=()=>$('#ovr').classList.remove('on');
 $('#ovr').addEventListener('click',e=>{if(e.target.id==='ovr')$('#ovr').classList.remove('on')});
 $('#rcopy').onclick=async()=>{try{await navigator.clipboard.writeText(recText());toast('Texto copiado: cole no WhatsApp.')}catch(e){toast('Não foi possível copiar.')}};
 const loadPdf=()=>window.jspdf?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
 function buildPdf(){
   const W=80,L=6,Rt=74;let h=14;for(const r of recRows)h+=r.t==='hr'?4:r.t==='sig'?16:6;
-  const doc=new window.jspdf.jsPDF({unit:'mm',format:[W,Math.max(h+10,100)]});let y=12;
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:[W,Math.max(h+8,81)]});let y=12;
   for(const r of recRows){
     doc.setFont('helvetica',r.bold?'bold':'normal');doc.setFontSize(r.bold?10.5:9.5);
     if(r.t==='hr'){doc.setLineDashPattern([1,1],0);doc.line(L,y-2,Rt,y-2);doc.setLineDashPattern([],0);y+=4;continue}
     if(r.t==='c'){doc.text(String(r.a),W/2,y,{align:'center'});y+=6;continue}
-    if(r.t==='l'){if(r.top){doc.line(L,y-4.2,Rt,y-4.2);y+=1}doc.text(String(r.a),L,y);if(r.s)doc.text(r.s,Rt-24,y,{align:'center'});doc.text(String(r.b),Rt,y,{align:'right'});y+=6;continue}
+    if(r.t==='l'){if(r.top){doc.line(L,y-4.2,Rt,y-4.2);y+=1}doc.text(String(r.a),L,y);const m=rsSplit(r.b);if(m){if(r.s)doc.text(r.s,Rt-23,y,{align:'center'});doc.text('R$',Rt-19,y);doc.text(m.n,Rt,y,{align:'right'})}else doc.text(String(r.b),Rt,y,{align:'right'});y+=6;continue}
     if(r.t==='sig'){y+=12;doc.line(L+6,y-4,Rt-6,y-4);doc.text(String(r.a),W/2,y,{align:'center'});y+=4;continue}
     const ls=doc.splitTextToSize(String(r.a),Rt-L);doc.text(ls,L,y);y+=6*ls.length;
   }
@@ -1223,7 +1235,7 @@ function vOperador(){
   const pts=ativos().slice().sort((a,b)=>String(ult[a.id]||'').localeCompare(String(ult[b.id]||''))||String(a.nome).localeCompare(b.nome));
   const doDia=minhas.filter(v=>v.data===hoje);
   let h='<div class="opw">'+(role!=='coletor'?'<div class="note on" style="display:block;margin-bottom:12px">Você está vendo a tela do operador. <a href="#ajustes">Voltar aos Ajustes</a></div>':'')+
-    '<h2 style="margin:0 0 4px">Olá, '+esc(nome)+'!</h2><p class="mut" style="margin:0 0 14px">Toque no ponto para lançar a coleta. Em cada máquina, coloque quanto tinha em <b>espécie</b> e quanto em <b>Pix</b>.</p>';
+    '<h2 style="margin:0 0 4px">Olá, '+esc(nome)+'!</h2><p class="mut" style="margin:0 0 14px">Toque no ponto para lançar a coleta e coloque quanto tinha nas máquinas.</p>';
   if(doDia.length)h+='<div class="box opday"><b>Hoje: '+pl(doDia.length,'coleta','coletas')+' · '+money(sumv(doDia,bruto))+'</b><span class="mut"> arrecadado · comissões '+money(sumv(doDia,v=>num(v.comissao)))+'</span></div>';
   h+='<div class="opl">'+pts.map(p=>{const u=ult[p.id],d=u?Math.round((new Date(hoje+'T12:00')-new Date(u+'T12:00'))/864e5):null,feito=u===hoje;
     return '<button class="opc'+(feito?' ok':'')+'" data-col="'+esc(p.id)+'"><span class="opn">'+esc(p.nome)+'</span>'+(p.bairro?'<span class="mut">'+esc(p.bairro)+'</span>':'')+'<span class="opd">'+(feito?'✓ coletado hoje':u?'última coleta há '+pl(d,'dia','dias'):'ainda sem coleta')+'</span></button>'}).join('')+'</div>';
