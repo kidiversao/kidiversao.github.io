@@ -271,9 +271,11 @@ const isMer=c=>!c.categoria||c.categoria==='mercadoria';
 const isSaldo=c=>c.categoria==='saldo';
 const isConf=c=>c.categoria==='conferencia';
 const isEst=c=>c.soEstoque===true;
+/* histórico: compras de antes do sistema (planilha antiga). Entram nos relatórios do ano delas e no investimento total, mas não no caixa de hoje nem no estoque */
+const isHist=c=>c.historico===true;
 const aberto=c=>c.pago===false;
 const isFora=c=>isSaldo(c)||isEst(c)||isConf(c)||aberto(c);
-const isItem=c=>isMer(c)&&!!c.produtoId&&!isConf(c);
+const isItem=c=>isMer(c)&&!!c.produtoId&&!isConf(c)&&!isHist(c);
 const LIN=[['','Geral (as duas linhas)'],['bolinhas','Bolinhas'],['pelucia','Pelúcia']];
 const LINL={bolinhas:'Bolinhas',pelucia:'Pelúcia'};
 const linTam=t=>t==='p'?'pelucia':(t==='1'||t==='2')?'bolinhas':'';
@@ -287,7 +289,7 @@ const cfg=()=>S.config.find(x=>x.id==='geral')||{};
 const alertDays=()=>num(cfg().diasAlerta)||20;
 let FA=null,F=null,fdb=null,auth=null,me=null,role=null,unsubs=[],ACC=[];
 const FB='https://www.gstatic.com/firebasejs/11.0.2/';
-const KEEP=['criadoPor','criadoPorEmail','criadoEm','criadoTs','soEstoque','cotacaoId','origem','partesLinha'];
+const KEEP=['criadoPor','criadoPorEmail','criadoEm','criadoTs','soEstoque','historico','cotacaoId','origem','partesLinha'];
 function put(col,item){
   const id=item.id||uid();const body={...item};delete body.id;
   const prev=S[col].find(x=>x.id===id);
@@ -506,11 +508,15 @@ const mesIni=k=>k+'-01',mesFim=k=>{const[y,m]=k.split('-').map(Number);return k+
 const mesTot=(k,L)=>periodo(mesIni(k),mesFim(k),L);
 function caixaAtual(){
   const sd=S.compras.filter(isSaldo),ini=-sumv(sd,c=>num(c.valor));
-  const ent=sumv(S.vendas,liq),sai=sumv(S.compras.filter(c=>!isFora(c)&&!isVM(c)),c=>num(c.valor));
-  const deveVM=sumv(S.compras.filter(c=>isVM(c)&&!isFora(c)),c=>num(c.valor))-sumv(S.compras.filter(c=>c.categoria==='devolucao'&&!isFora(c)),c=>num(c.valor));
+  const ent=sumv(S.vendas,liq),sai=sumv(S.compras.filter(c=>!isFora(c)&&!isVM(c)&&!isHist(c)),c=>num(c.valor));
+  const deveVM=sumv(S.compras.filter(c=>isVM(c)&&!isFora(c)&&!isHist(c)),c=>num(c.valor))-sumv(S.compras.filter(c=>c.categoria==='devolucao'&&!isFora(c)&&!isHist(c)),c=>num(c.valor));
   const pix=sumv(S.vendas.filter(pixPend),v=>num(v.pix));
   return{ini,ent,sai,deveVM,pix,v:ini+ent-sai};
 }
+/* quanto já foi investido no negócio: máquinas, brindes e frete, desde a primeira compra (inclui o histórico) */
+function investido(){const cs=S.compras.filter(c=>!isSaldo(c)&&!isConf(c)&&!isEst(c)&&!aberto(c)&&['investimento','mercadoria','transporte'].includes(c.categoria||'mercadoria'));
+  const s=k=>sumv(cs.filter(c=>(c.categoria||'mercadoria')===k),c=>num(c.valor));
+  return{tot:sumv(cs,c=>num(c.valor)),maq:s('investimento'),bri:s('mercadoria'),fre:s('transporte'),de:cs.reduce((m,c)=>c.data&&c.data<m?c.data:m,'9999'),hist:sumv(cs.filter(isHist),c=>num(c.valor))}}
 function estoque(){
   const CM=custoMedio();
   return S.produtos.map(p=>{
@@ -1333,6 +1339,7 @@ function vFinanceiro(){
   h+='<div class="kpis"><div class="kpi hi"><div class="l">Caixa atual</div><div class="num">'+money(C.v)+'</div><div class="d">Saldo inicial '+money(C.ini)+' + coletas '+money(C.ent)+' − saídas '+money(C.sai)+'</div></div>'+
     '<div class="kpi"><div class="l">A pagar</div><div class="num">'+money(sumv(ab,c=>num(c.valor)))+'</div><div class="d">'+(ab.length?pl(ab.length,'conta','contas')+(ab.some(c=>c.vence&&c.vence<t)?' · <span class="neg">'+ab.filter(c=>c.vence&&c.vence<t).length+' vencida(s)</span>':''):'nenhuma conta em aberto')+'</div></div>'+
     (C.pix>0?'<div class="kpi"><div class="l">A receber</div><div class="num">'+money(C.pix)+'</div><div class="d">Pix ainda não confirmado</div></div>':'')+
+    (()=>{const I=investido();return I.tot?'<div class="kpi"><div class="l">Investido desde '+(I.de<'9999'?MES[+I.de.slice(5,7)-1]+'/'+I.de.slice(0,4):'o início')+'</div><div class="num">'+money(I.tot)+'</div><div class="d">máquinas '+money(I.maq)+' · brindes '+money(I.bri)+' · frete '+money(I.fre)+'</div></div>':''})()+
     '<div class="kpi"><div class="l">Visual Mídia</div><div class="num">'+money(Math.max(0,C.deveVM))+'</div><div class="d">'+(C.deveVM>0.004?'a devolver</div><div class="row"><button class="sm" data-new="despesas" data-cat="devolucao">Registrar devolução</button></div>':'nada a devolver</div>')+'</div></div>';
   if(ab.length)h+='<div class="sec"><h3>Contas a pagar</h3><div class="tbl"><table class="stack"><thead><tr><th>Vencimento</th><th>Conta</th><th class="n">Valor</th><th></th></tr></thead><tbody>'+ab.map(c=>{const v=c.vence&&c.vence<t;return '<tr><td>'+(c.vence?'<span class="'+(v?'neg':'')+'">'+brDate(c.vence)+(v?' · vencida':'')+'</span>':'—')+'</td><td>'+esc(c.descricao)+' <span class="chip">'+esc(CATS[c.categoria]||c.categoria)+'</span></td><td class="n"><b>'+money(c.valor)+'</b></td><td class="n"><button class="sm pri" data-pagar="'+esc(c.id)+'">Paguei hoje</button> <button class="sm" data-edit="despesas:'+esc(c.id)+'">Editar</button></td></tr>'}).join('')+'</tbody></table></div></div>';
   let cs=sorted('compras').filter(c=>isDesp(c)&&!aberto(c));if(fMesD)cs=cs.filter(c=>ym(c.data)===fMesD);
@@ -1343,7 +1350,7 @@ function vFinanceiro(){
   if(!cs.length)return h+'<div class="empty">Nenhuma despesa nessa categoria.</div></div>';
   CSV.despesas=['compras',cs];
   h+='<div class="tbl"><table class="stack"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="n">Valor</th><th></th></tr></thead><tbody>'+cs.map(c=>
-    '<tr><td>'+brDate(c.data)+'</td><td>'+esc(c.descricao)+(isVM(c)?' <span class="chip blue">pago pela Visual Mídia</span>':'')+(c.fornecedor?'<br><span class="mut">'+esc(c.fornecedor)+'</span>':'')+'</td><td><span class="chip">'+esc(CATS[c.categoria]||c.categoria)+'</span>'+(LINL[linhaC(c)]?' <span class="chip '+(linhaC(c)==='pelucia'?'blue':'red')+'">'+LINL[linhaC(c)]+'</span>':'')+(FORA.includes(c.categoria)?' <span class="mut" style="font-size:12px">fora do lucro</span>':'')+'</td><td class="n"><b class="'+(num(c.valor)<0?'pos':'')+'">'+money(c.valor)+'</b></td><td class="n"><button class="sm" data-edit="despesas:'+esc(c.id)+'">Editar</button></td></tr>').join('')+
+    '<tr><td>'+brDate(c.data)+'</td><td>'+esc(c.descricao)+(isHist(c)?' <span class="chip">histórico</span>':'')+(isVM(c)?' <span class="chip blue">pago pela Visual Mídia</span>':'')+(c.fornecedor?'<br><span class="mut">'+esc(c.fornecedor)+'</span>':'')+'</td><td><span class="chip">'+esc(CATS[c.categoria]||c.categoria)+'</span>'+(LINL[linhaC(c)]?' <span class="chip '+(linhaC(c)==='pelucia'?'blue':'red')+'">'+LINL[linhaC(c)]+'</span>':'')+(FORA.includes(c.categoria)?' <span class="mut" style="font-size:12px">fora do lucro</span>':'')+'</td><td class="n"><b class="'+(num(c.valor)<0?'pos':'')+'">'+money(c.valor)+'</b></td><td class="n"><button class="sm" data-edit="despesas:'+esc(c.id)+'">Editar</button></td></tr>').join('')+
     '</tbody><tfoot><tr><td>Total</td><td>'+pl(cs.length,'lançamento','lançamentos')+'</td><td></td><td class="n">'+money(sumv(cs,c=>num(c.valor)))+'</td><td></td></tr></tfoot></table></div>'+csvBtns('despesas')+'</div>';
   return h;
 }
