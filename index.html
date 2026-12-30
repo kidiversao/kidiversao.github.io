@@ -81,6 +81,7 @@ main{padding-block:22px 60px}
 .pos{color:var(--pos)}.neg{color:var(--neg)}.mut{color:var(--mut)}.warn{color:var(--warn)}
 .empty{background:var(--sf);border:1px dashed var(--line);border-radius:var(--r);padding:26px;text-align:center;color:var(--mut)}
 .est{table-layout:fixed}.est th:first-child{width:38%}.est th:last-child{width:96px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tbl{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);overflow:auto;box-shadow:var(--sh)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--sf2);white-space:nowrap}
@@ -223,7 +224,7 @@ body.opm nav,body.opm .acts .op{display:none!important}
 <div class="ov" id="ovc"><form class="dlg" id="cfm" novalidate></form></div>
 <div class="ov" id="ovq"><div class="dlg wide" id="qed"></div></div>
 <div class="ov" id="ovp"><div class="dlg" id="pwd"></div></div>
-<div class="ov" id="ovr"><div class="dlg"><h2>Recibo da coleta</h2><p class="hint" style="margin:0">Para conferir o acerto com o responsável pelo ponto. Não é documento fiscal.</p><div id="rcpt"></div><div class="row"><button class="pri" id="rpdf">Baixar PDF</button><button id="rcopy">Copiar texto (WhatsApp)</button><span class="sp"></span><button id="rclose">Fechar</button></div></div></div>
+<div class="ov" id="ovr"><div class="dlg"><h2 class="sr">Recibo da coleta</h2><div id="rcpt"></div><div class="row"><button class="pri" id="rpdf">Baixar PDF</button><button id="rcopy">Copiar texto (WhatsApp)</button><span class="sp"></span><button id="rclose">Fechar</button></div></div></div>
 <div class="ov" id="ovl"><div class="dlg"><h2>Lista para pedir cotação</h2><p class="hint" style="margin:0 0 10px">Só os brindes e as quantidades, sem os preços. Pode editar o texto antes de mandar.</p>
 <div class="row" style="margin:0 0 8px"><label class="ck"><input type="checkbox" id="l_grp" checked>Separar por tipo</label><label class="ck"><input type="checkbox" id="l_un" checked>Mostrar total de unidades</label></div>
 <textarea id="l_txt" rows="14" style="width:100%;font:inherit;font-size:15px;line-height:1.5"></textarea>
