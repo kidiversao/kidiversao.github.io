@@ -107,7 +107,7 @@ label.ck{display:flex;align-items:center;gap:8px;font-weight:500}label.ck input{
 .sub .ln{display:grid;grid-template-columns:minmax(0,1fr) 130px 36px;gap:8px;align-items:center}
 .sub .ln.c3{grid-template-columns:minmax(0,1fr) 110px 36px}
 .sub .ln.c4{grid-template-columns:110px 120px minmax(0,1fr) 36px}
-.sub .ln.c5{grid-template-columns:minmax(0,1fr) 120px 120px}.sub .ln.hd{font-size:12px;color:var(--mut);font-weight:600}.sub .ln.hd span:not(:first-child){padding-left:4px}
+.sub .ln.c5{grid-template-columns:minmax(0,1fr) 120px 120px}.sub .ln.c1{grid-template-columns:minmax(0,1fr) 150px}.sub .ln.hd{font-size:12px;color:var(--mut);font-weight:600}.sub .ln.hd span:not(:first-child){padding-left:4px}
 .sub .ln.ft{border-top:1px solid var(--line);padding-top:8px;font-weight:700;font-variant-numeric:tabular-nums}.sub .ln.ft span:not(:first-child){padding-left:4px}
 .x{min-height:36px;width:36px;padding:0;border-radius:50%}
 .sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
@@ -172,7 +172,7 @@ body.opm nav,body.opm .acts .op{display:none!important}
  .stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mut)}.stack td:empty{display:none}.stack tfoot tr{border:0}.stack td.n{text-align:start}
  .fg{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:7em minmax(0,1fr) 6.5em}
  .qt thead{display:none}.qt tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}.qt td{border:0;padding:0}.qt td:first-child{grid-column:1/-1}.qt .c-q,.qt .c-p{width:auto}.qt td.calc{grid-column:1/-1;font-size:13px;color:var(--mut)}.qt td.calc:empty{display:none}
- .sub .ln.c4{grid-template-columns:1fr 1fr 36px}.sub .ln.c5{grid-template-columns:1fr 1fr}.sub .ln.c5>span:first-child{grid-column:1/-1}.sub .ln.hd>span:first-child{display:none}.sub .ln.c4 .nm{grid-column:1/-1;order:-1}
+ .sub .ln.c1.hd{display:none}.sub .ln.c1{grid-template-columns:minmax(0,1fr) 130px} .sub .ln.c4{grid-template-columns:1fr 1fr 36px}.sub .ln.c5{grid-template-columns:1fr 1fr}.sub .ln.c5>span:first-child{grid-column:1/-1}.sub .ln.hd>span:first-child{display:none}.sub .ln.c4 .nm{grid-column:1/-1;order:-1}
  .kpi .num{font-size:22px}
  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpis .kpi.hi{grid-column:1/-1}.kpi{padding:12px}.kpi .num{font-size:19px}.kpi .d{font-size:12px}
  header .wrap{padding-block:10px}
@@ -609,14 +609,17 @@ function coSplit(){if(CO.modoTotal)return{d:num(CO.td),p:num(CO.tp)};const a=Obj
 function coTotal(){const x=coSplit();return x.d+x.p}
 function drawColeta(){
   const p=pt(CO.ponto)||{},ms=maqs(p);if(!ms.length)CO.modoTotal=true;const porMaq=!CO.modoTotal;
+  // Pix só existe na máquina de pelúcia; nas de cápsula/bolinha o valor é todo em espécie
+  const temPix=!porMaq||ms.some(m=>m.tam==='p');
+  if(porMaq)for(const g of grupos(p))if(g.tam!=='p'&&CO.partes[g.key]&&num(CO.partes[g.key].p)){const c=CO.partes[g.key];c.d=r2(num(c.d)+num(c.p));c.p=0}
   const inp=(k,v)=>'<input '+k+' inputmode="decimal" placeholder="R$ 0,00" value="'+esc(fm(v||''))+'">';
   const ps=S.maquinas.filter(m=>m.ativa!==false||m.id===CO.ponto).sort((a,b)=>String(a.nome).localeCompare(b.nome));
   $('#cfm').innerHTML='<h2>'+(CO.id?'Editar coleta':'Registrar coleta')+'</h2>'+
     '<div class="fg"><label>Ponto<select id="c_ponto">'+ps.map(m=>'<option value="'+esc(m.id)+'"'+(m.id===CO.ponto?' selected':'')+'>'+esc(m.nome)+'</option>').join('')+'</select></label><label>Data da coleta<input type="date" id="c_data" value="'+esc(CO.data)+'"></label></div>'+
-    '<label>'+(porMaq?'Quanto tinha nas máquinas':'Valor apurado')+'</label><div class="sub" style="margin-top:6px"><div class="ln c5 hd"><span></span><span>Espécie</span><span>Pix / cartão</span></div>'+
-    (porMaq?grupos(p).map(g=>{const x=CO.partes[g.key]||{};return '<div class="ln c5"><span><b>'+esc(g.nome)+'</b>'+(g.preco?' <span class="mut">· '+money(g.preco)+'/jogada</span>':'')+(g.ids.length>1?'<br><span class="hint">some o que tinha nas '+g.ids.length+'</span>':'')+'</span>'+inp('data-maq="'+esc(g.key)+'" data-t="d" aria-label="Espécie '+esc(g.nome)+'"',x.d)+inp('data-maq="'+esc(g.key)+'" data-t="p" aria-label="Pix '+esc(g.nome)+'"',x.p)+'</div>'}).join(''):
+    '<label>'+(porMaq?'Quanto tinha nas máquinas':'Valor apurado')+'</label><div class="sub" style="margin-top:6px"><div class="ln '+(temPix?'c5':'c1')+' hd"><span></span><span>'+(temPix?'Espécie':'Valor')+'</span>'+(temPix?'<span>Pix / cartão</span>':'')+'</div>'+
+    (porMaq?grupos(p).map(g=>{const x=CO.partes[g.key]||{};return '<div class="ln '+(temPix?'c5':'c1')+'"><span><b>'+esc(g.nome)+'</b>'+(g.preco?' <span class="mut">· '+money(g.preco)+'/jogada</span>':'')+(g.ids.length>1?'<br><span class="hint">some o que tinha nas '+g.ids.length+'</span>':'')+'</span>'+inp('data-maq="'+esc(g.key)+'" data-t="d" aria-label="'+(g.tam==='p'?'Espécie ':'Valor ')+esc(g.nome)+'"',x.d)+(g.tam==='p'?inp('data-maq="'+esc(g.key)+'" data-t="p" aria-label="Pix '+esc(g.nome)+'"',x.p):temPix?'<span class="hint" style="padding-left:4px">só espécie</span>':'')+'</div>'}).join(''):
       '<div class="ln c5"><span>Total do ponto'+(ms.length?'<br><span class="hint">Coleta antiga, sem valor por máquina. <a href="#" id="c_split">Separar por máquina</a></span>':'<br><span class="hint">Cadastre as máquinas do ponto para separar por máquina.</span>')+'</span>'+inp('id="c_td" aria-label="Espécie"',CO.td)+inp('id="c_tp" aria-label="Pix"',CO.tp)+'</div>')+
-    (porMaq&&grupos(p).length>1?'<div class="ln c5 ft"><span>Total</span><span id="s_d"></span><span id="s_p"></span></div>':'')+
+    (porMaq&&grupos(p).length>1?'<div class="ln '+(temPix?'c5':'c1')+' ft"><span>Total</span><span id="s_d"></span>'+(temPix?'<span id="s_p"></span>':'')+'</div>':'')+
     '</div>'+
     '<div class="fg"><label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
     '</div>'+
@@ -652,7 +655,7 @@ function upd(keepCom){
   if(!CO.comEdit)CO.com=Math.round(tot*pct/100);
   if(!keepCom)$('#c_com').value=CO.com?fm(CO.com):'';
   $('#c_comh').textContent=pct?String(pct).replace('.',',')+'% do total ('+money(tot*pct/100)+'), arredondado para o real mais próximo; pode ajustar.':'Este ponto não tem comissão cadastrada.';
-  const sp=coSplit();if($('#s_d')){$('#s_d').textContent=money(sp.d);$('#s_p').textContent=money(sp.p)}
+  const sp=coSplit();if($('#s_d')){$('#s_d').textContent=money(sp.d);if($('#s_p'))$('#s_p').textContent=money(sp.p)}
   $('#s_tot').textContent=money(tot);$('#s_com').textContent=money(CO.com);$('#s_liq').textContent=money(tot-num(CO.com));
 }
 function closeColeta(){$('#ovc').classList.remove('on');CO=null}
