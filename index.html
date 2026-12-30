@@ -673,7 +673,7 @@ function upd(keepCom){
   const p=pt(CO.ponto)||{},pct=num(p.comissaoPct),tot=coTotal();
   if(!CO.comEdit)CO.com=Math.round(tot*pct/100);
   if(!keepCom)$('#c_com').value=CO.com?fm(CO.com):'';
-  $('#c_comh').textContent=pct?String(pct).replace('.',',')+'% do total ('+money(tot*pct/100)+'), arredondado para o real mais próximo; pode ajustar.':'Este ponto não tem comissão cadastrada.';
+  $('#c_comh').textContent=pct?String(pct).replace('.',',')+'% do total ('+money(tot*pct/100)+')':'Este ponto não tem comissão cadastrada.';
   const sp=coSplit();if($('#s_d')){$('#s_d').textContent=money(sp.d);if($('#s_p'))$('#s_p').textContent=money(sp.p)}
   $('#s_tot').textContent=money(tot);$('#s_com').textContent=money(CO.com);$('#s_liq').textContent=money(tot-num(CO.com));
 }
