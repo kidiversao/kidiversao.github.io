@@ -817,7 +817,7 @@ function simPad(t){
   const ms=[];for(const p of S.maquinas.filter(p=>p.ativa!==false))for(const m of p.maqs||[])if(m.tam===t)ms.push({preco:num(m.preco),pct:num(p.comissaoPct)});
   const d=(SIM.def||{})[t]||{};
   const venda=d.venda!=null?d.venda:ms.length?ms.map(m=>m.preco).sort((a,b)=>a-b)[ms.length>>1]:(t==='1'||t==='p'?2:t==='2'?4:'');
-  const com=d.com!=null?d.com:ms.length?Math.round(sumv(ms,m=>m.pct)/ms.length):(t==='p'?20:t==='x'?'':13);
+  const com=d.com!=null?d.com:(t==='1'||t==='2')?10:ms.length?Math.round(sumv(ms,m=>m.pct)/ms.length):(t==='p'?20:t==='x'?'':13);
   return{venda,com,jog:d.jog!=null?d.jog:21};
 }
 const simV=(i,k)=>i[k]!=null&&i[k]!==''?i[k]:simPad(simTipo(i))[k];
