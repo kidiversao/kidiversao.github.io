@@ -113,7 +113,7 @@ label.ck{display:flex;align-items:center;gap:8px;font-weight:500}label.ck input{
 .x{min-height:36px;width:36px;padding:0;border-radius:50%}
 .sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
 .sum3 div{background:var(--sf2);border-radius:12px;padding:10px 12px}.sum3 .l{font-size:12px;color:var(--mut)}.sum3 b{font-size:18px;display:block;font-variant-numeric:tabular-nums}
-.sum3 .me{background:var(--posbg)}.sum3 .me b{color:var(--pos)}
+.sum3 .me{background:var(--posbg)}.sum3 .me b{color:var(--pos)}.sum3 .hl{background:var(--redbg);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--red) 50%,transparent)}.sum3 .hl b{color:var(--red)}.sum3 .hl .l{color:var(--ink);font-weight:600}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 10px 10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:30;max-width:calc(100% - 24px);font-size:14px}
 .toast.on{display:flex}.toast button{background:var(--bg);color:var(--ink);border:0}
 .note{background:var(--warnbg);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:14px;display:none}
@@ -400,7 +400,7 @@ function grupos(p){const g={};for(const m of maqs(p)){const k='g:'+(m.tam||'1')+
   const o=Object.values(g).sort((a,b)=>({'1':1,'2':2,'p':3}[a.tam]||9)-({'1':1,'2':2,'p':3}[b.tam]||9));
   const tams={};for(const x of o)tams[x.tam]=(tams[x.tam]||0)+1;
   for(const x of o)x.nome=grupoNome(x.tam,x.ids.length)+(tams[x.tam]>1&&x.preco?' de '+money(x.preco):'');return o}
-const grupoNome=(t,n)=>t==='p'?(n>1?'As '+n+' máquinas de pelúcia':'Máquina de pelúcia'):(n>1?'As '+n+' máquinas de '+t+'"':'Máquina de '+t+'"');
+const grupoNome=(t,n)=>t==='p'?(n>1?'Máquinas de pelúcia':'Máquina de pelúcia'):(n>1?'Máquinas '+t+'"':'Máquina '+t+'"');
 function parteNome(p,x){if(x.maq){const m=maqs(p).find(y=>y.id===x.maq);return maqNome(p,m||{tam:x.tam})}return grupoNome(x.tam||'1',x.n||1)}
 function maqNome(p,m){
   if(m.nome)return m.nome;
@@ -636,13 +636,13 @@ function drawColeta(){
   $('#cfm').innerHTML='<h2>'+(CO.id?'Editar coleta':'Registrar coleta')+'</h2>'+
     '<div class="fg"><label>Ponto<select id="c_ponto">'+ps.map(m=>'<option value="'+esc(m.id)+'"'+(m.id===CO.ponto?' selected':'')+'>'+esc(m.nome)+'</option>').join('')+'</select></label><label>Data da coleta<input type="date" id="c_data" value="'+esc(CO.data)+'"></label></div>'+
     '<label>'+(porMaq?'Quanto tinha nas máquinas':'Valor apurado')+'</label><div class="sub" style="margin-top:6px"><div class="ln '+(temPix?'c5':'c1')+' hd"><span></span><span>'+(temPix?'Espécie':'Valor')+'</span>'+(temPix?'<span>Pix / cartão</span>':'')+'</div>'+
-    (porMaq?grupos(p).map(g=>{const x=CO.partes[g.key]||{};return '<div class="ln '+(temPix?'c5':'c1')+'"><span><b>'+esc(g.nome)+'</b>'+(g.preco?' <span class="mut">· '+money(g.preco)+'/jogada</span>':'')+(g.ids.length>1?'<br><span class="hint">some o que tinha nas '+g.ids.length+'</span>':'')+'</span>'+inp('data-maq="'+esc(g.key)+'" data-t="d" aria-label="'+(g.tam==='p'?'Espécie ':'Valor ')+esc(g.nome)+'"',x.d)+(g.tam==='p'?inp('data-maq="'+esc(g.key)+'" data-t="p" aria-label="Pix '+esc(g.nome)+'"',x.p):temPix?'<span class="hint" style="padding-left:4px">só espécie</span>':'')+'</div>'}).join(''):
+    (porMaq?grupos(p).map(g=>{const x=CO.partes[g.key]||{};return '<div class="ln '+(temPix?'c5':'c1')+'"><span><b>'+esc(g.nome)+'</b>'+(g.preco?' <span class="mut">· '+money(g.preco)+'</span>':'')+'</span>'+inp('data-maq="'+esc(g.key)+'" data-t="d" aria-label="'+(g.tam==='p'?'Espécie ':'Valor ')+esc(g.nome)+'"',x.d)+(g.tam==='p'?inp('data-maq="'+esc(g.key)+'" data-t="p" aria-label="Pix '+esc(g.nome)+'"',x.p):temPix?'<span class="hint" style="padding-left:4px">só espécie</span>':'')+'</div>'}).join(''):
       '<div class="ln c5"><span>Total do ponto'+(ms.length?'<br><span class="hint">Coleta antiga, sem valor por máquina. <a href="#" id="c_split">Separar por máquina</a></span>':'<br><span class="hint">Cadastre as máquinas do ponto para separar por máquina.</span>')+'</span>'+inp('id="c_td" aria-label="Espécie"',CO.td)+inp('id="c_tp" aria-label="Pix"',CO.tp)+'</div>')+
     (porMaq&&grupos(p).length>1?'<div class="ln '+(temPix?'c5':'c1')+' ft"><span>Total</span><span id="s_d"></span>'+(temPix?'<span id="s_p"></span>':'')+'</div>':'')+
     '</div>'+
     '<div class="fg"><label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
     '</div>'+
-    '<div class="sum3"><div><span class="l">Total apurado</span><b id="s_tot"></b></div><div><span class="l">Comissão do ponto</span><b id="s_com"></b></div><div class="me adm"><span class="l">Fica para você</span><b id="s_liq"></b></div></div>'+
+    '<div class="sum3"><div><span class="l">Total arrecadado</span><b id="s_tot"></b></div><div class="hl"><span class="l">Comissão do ponto</span><b id="s_com"></b></div><div class="adm"><span class="l">Valor restante</span><b id="s_liq"></b></div></div>'+
     '<div class="adm"><label>Brindes e pelúcias repostos <span class="hint">(opcional: baixa do estoque e mostra o lucro real)</span></label><div class="sub" id="c_reps" style="margin-top:6px"></div><button type="button" class="sm" id="c_radd" style="margin:-6px 0 14px">+ Outro brinde</button></div>'+
     '<label>Observações<input id="c_obs" value="'+esc(CO.obs)+'" autocomplete="off"></label>'+
     '<div class="row" style="margin-top:16px"><button class="pri" type="submit">'+(CO.id?'Salvar':'Registrar coleta')+'</button><button type="button" id="c_x">Cancelar</button><span class="sp"></span>'+(CO.id&&role==='admin'?'<button type="button" class="sm danger" id="c_rm">Apagar</button>':'')+'</div><p class="hint neg" id="c_err"></p>';
