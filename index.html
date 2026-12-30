@@ -376,6 +376,13 @@ const pt=id=>S.maquinas.find(m=>m.id===id);
 const pr=id=>S.produtos.find(p=>p.id===id);
 const ativos=()=>S.maquinas.filter(m=>m.ativa!==false).sort((a,b)=>String(a.nome).localeCompare(b.nome));
 const maqs=p=>Array.isArray(p&&p.maqs)?p.maqs:[];
+/* máquinas do ponto agrupadas por tipo e preço: a coleta é lançada por grupo (ex.: as 2 de 1" juntas) */
+function grupos(p){const g={};for(const m of maqs(p)){const k='g:'+(m.tam||'1')+':'+(num(m.preco)||'');(g[k]=g[k]||{key:k,tam:m.tam||'1',preco:num(m.preco),ids:[]}).ids.push(m.id)}
+  const o=Object.values(g).sort((a,b)=>({'1':1,'2':2,'p':3}[a.tam]||9)-({'1':1,'2':2,'p':3}[b.tam]||9));
+  const tams={};for(const x of o)tams[x.tam]=(tams[x.tam]||0)+1;
+  for(const x of o)x.nome=grupoNome(x.tam,x.ids.length)+(tams[x.tam]>1&&x.preco?' de '+money(x.preco):'');return o}
+const grupoNome=(t,n)=>t==='p'?(n>1?'As '+n+' máquinas de pelúcia':'Máquina de pelúcia'):(n>1?'As '+n+' máquinas de '+t+'"':'Máquina de '+t+'"');
+function parteNome(p,x){if(x.maq){const m=maqs(p).find(y=>y.id===x.maq);return maqNome(p,m||{tam:x.tam})}return grupoNome(x.tam||'1',x.n||1)}
 function maqNome(p,m){
   if(m.nome)return m.nome;
   const same=maqs(p).filter(x=>x.tam===m.tam);
@@ -410,7 +417,7 @@ function custoTipo(){
 /* partes de uma coleta por tipo de máquina: [{tam, valor, preco}] */
 function partesTipo(v){
   const p=pt(v.maquinaId),ms=maqs(p);
-  if(v.partes&&v.partes.length)return v.partes.map(x=>{const m=ms.find(y=>y.id===x.maq)||{};const t=m.tam||x.tam||'1';return{tam:t,valor:num(x.valor),preco:num(m.preco)||PRECO_PAD[t]||2}});
+  if(v.partes&&v.partes.length)return v.partes.map(x=>{const m=ms.find(y=>y.id===x.maq)||{};const t=m.tam||x.tam||'1';return{tam:t,valor:num(x.valor),preco:num(x.preco)||num(m.preco)||PRECO_PAD[t]||2}});
   const b=bruto(v);if(!ms.length)return[{tam:'1',valor:b,preco:2}];
   // coleta antiga (sem separar por máquina): divide pelo peso de cada máquina do ponto (preço × quantidade)
   const W=sumv(ms,m=>num(m.preco)||PRECO_PAD[m.tam]||2);
@@ -590,7 +597,9 @@ function openColeta(id,pontoId){
   const lastV=S.vendas.slice().sort((a,b)=>String(b.data).localeCompare(a.data))[0];
   const pid=v?v.maquinaId:(pontoId&&pt(pontoId)?pontoId:(lastV&&pt(lastV.maquinaId)&&pt(lastV.maquinaId).ativa!==false?lastV.maquinaId:ps[0].id));
   let partes={};
-  if(v&&Array.isArray(v.partes)){let px=num(v.pix);for(const x of v.partes){if(x.dinheiro!=null||x.pix!=null)partes[x.maq]={d:num(x.dinheiro),p:num(x.pix)};else{const pp=Math.min(px,num(x.valor));px-=pp;partes[x.maq]={d:r2(num(x.valor)-pp),p:pp}}}}
+  if(v&&Array.isArray(v.partes)){const G=grupos(pt(v.maquinaId)),gk=x=>{const g=x.maq?G.find(g=>g.ids.includes(x.maq)):G.find(g=>g.tam===x.tam&&(!x.preco||g.preco===num(x.preco)));return g?g.key:'g:'+(x.tam||'1')+':'+(num(x.preco)||'')};
+    let px=num(v.pix);for(const x of v.partes){let d,pp;if(x.dinheiro!=null||x.pix!=null){d=num(x.dinheiro);pp=num(x.pix)}else{pp=Math.min(px,num(x.valor));px-=pp;d=r2(num(x.valor)-pp)}
+      const k=gk(x),c=partes[k]||(partes[k]={d:0,p:0});c.d=r2(c.d+d);c.p=r2(c.p+pp)}}
   CO={id:v?v.id:null,ponto:pid,data:v?v.data:today(),pixOk:v?v.pixOk!==false:true,com:v?num(v.comissao):null,comEdit:!!v,
     partes,modoTotal:!!v&&!Array.isArray(v.partes),td:v?num(v.dinheiro):0,tp:v?num(v.pix):0,reps:v?reps(v).map(r=>({...r})):[],obs:v?String(v.obs||''):''};
   if(!CO.reps.length)CO.reps.push({produtoId:'',qtd:''});
@@ -604,10 +613,10 @@ function drawColeta(){
   const ps=S.maquinas.filter(m=>m.ativa!==false||m.id===CO.ponto).sort((a,b)=>String(a.nome).localeCompare(b.nome));
   $('#cfm').innerHTML='<h2>'+(CO.id?'Editar coleta':'Registrar coleta')+'</h2>'+
     '<div class="fg"><label>Ponto<select id="c_ponto">'+ps.map(m=>'<option value="'+esc(m.id)+'"'+(m.id===CO.ponto?' selected':'')+'>'+esc(m.nome)+'</option>').join('')+'</select></label><label>Data da coleta<input type="date" id="c_data" value="'+esc(CO.data)+'"></label></div>'+
-    '<label>'+(porMaq?'Quanto saiu de cada máquina':'Valor apurado')+'</label><div class="sub" style="margin-top:6px"><div class="ln c5 hd"><span></span><span>Espécie</span><span>Pix / cartão</span></div>'+
-    (porMaq?ms.map(m=>{const x=CO.partes[m.id]||{};return '<div class="ln c5"><span>'+esc(maqNome(p,m))+(num(m.preco)?' <span class="mut">· '+money(m.preco)+'/jogada</span>':'')+'</span>'+inp('data-maq="'+esc(m.id)+'" data-t="d" aria-label="Espécie"',x.d)+inp('data-maq="'+esc(m.id)+'" data-t="p" aria-label="Pix"',x.p)+'</div>'}).join(''):
+    '<label>'+(porMaq?'Quanto tinha nas máquinas':'Valor apurado')+'</label><div class="sub" style="margin-top:6px"><div class="ln c5 hd"><span></span><span>Espécie</span><span>Pix / cartão</span></div>'+
+    (porMaq?grupos(p).map(g=>{const x=CO.partes[g.key]||{};return '<div class="ln c5"><span><b>'+esc(g.nome)+'</b>'+(g.preco?' <span class="mut">· '+money(g.preco)+'/jogada</span>':'')+(g.ids.length>1?'<br><span class="hint">some o que tinha nas '+g.ids.length+'</span>':'')+'</span>'+inp('data-maq="'+esc(g.key)+'" data-t="d" aria-label="Espécie '+esc(g.nome)+'"',x.d)+inp('data-maq="'+esc(g.key)+'" data-t="p" aria-label="Pix '+esc(g.nome)+'"',x.p)+'</div>'}).join(''):
       '<div class="ln c5"><span>Total do ponto'+(ms.length?'<br><span class="hint">Coleta antiga, sem valor por máquina. <a href="#" id="c_split">Separar por máquina</a></span>':'<br><span class="hint">Cadastre as máquinas do ponto para separar por máquina.</span>')+'</span>'+inp('id="c_td" aria-label="Espécie"',CO.td)+inp('id="c_tp" aria-label="Pix"',CO.tp)+'</div>')+
-    (porMaq&&ms.length>1?'<div class="ln c5 ft"><span>Total</span><span id="s_d"></span><span id="s_p"></span></div>':'')+
+    (porMaq&&grupos(p).length>1?'<div class="ln c5 ft"><span>Total</span><span id="s_d"></span><span id="s_p"></span></div>':'')+
     '</div>'+
     '<div class="fg"><label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
     '</div>'+
@@ -655,7 +664,7 @@ $('#cfm').addEventListener('submit',e=>{
   if(tot<=0){$('#c_err').textContent='Informe quanto saiu das máquinas.';return}
   const o={id:CO.id||uid(),data:CO.data,maquinaId:CO.ponto,dinheiro:r2(tot-pix),pix,comissao:r2(num(CO.com)),obs:String(CO.obs||'').trim()};
   if(pix>0&&CO.id&&CO.pixOk===false)o.pixOk=false;
-  if(!CO.modoTotal)o.partes=maqs(pt(CO.ponto)).map(m=>{const x=CO.partes[m.id]||{},d=r2(num(x.d)),pp=r2(num(x.p));return{maq:m.id,tam:m.tam,dinheiro:d,pix:pp,valor:r2(d+pp)}}).filter(x=>x.valor>0);
+  if(!CO.modoTotal)o.partes=grupos(pt(CO.ponto)).map(g=>{const x=CO.partes[g.key]||{},d=r2(num(x.d)),pp=r2(num(x.p));return{tam:g.tam,preco:g.preco||PRECO_PAD[g.tam]||2,n:g.ids.length,maqs:g.ids,dinheiro:d,pix:pp,valor:r2(d+pp)}}).filter(x=>x.valor>0);
   const rs=CO.reps.filter(r=>r.produtoId&&Math.round(num(r.qtd))>0).map(r=>({produtoId:r.produtoId,qtd:Math.round(num(r.qtd))}));
   if(rs.length)o.reps=rs;
   const isNew=!CO.id;put('vendas',o);closeColeta();
@@ -1065,7 +1074,7 @@ function reciboRows(v){
   R.push({t:'hr'},{t:'c',a:'RECIBO DE COLETA',bold:1},{t:'l',a:'Data',b:brDate(v.data)},{t:'l',a:'Ponto',b:p.nome||'-'});
   if(p.responsavel)R.push({t:'l',a:'Responsável',b:p.responsavel});
   R.push({t:'hr'});
-  if(Array.isArray(v.partes)&&v.partes.length)for(const x of v.partes){const m=maqs(p).find(y=>y.id===x.maq)||{tam:x.tam};R.push({t:'l',a:maqNome(p,m),b:money(x.valor)})}
+  if(Array.isArray(v.partes)&&v.partes.length)for(const x of v.partes)R.push({t:'l',a:parteNome(p,x),b:money(x.valor)});
   if(num(v.pix))R.push({t:'l',a:'Espécie',b:money(v.dinheiro)},{t:'l',a:'Pix / cartão',b:money(v.pix)});
   R.push({t:'l',a:'Valor apurado',b:money(bruto(v)),bold:1});
   R.push({t:'hr'},{t:'l',a:'Comissão do ponto'+(pct?' ('+String(pct).replace('.',',')+'%)':''),b:money(v.comissao),bold:1},{t:'l',a:'Valor da operação',b:money(liq(v))});
@@ -1116,7 +1125,7 @@ function csvText(col,list){
   const q=v=>{const s=String(v??'');return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const n=v=>String((+v||0).toFixed(2)).replace('.',',');
   let rows;
-  if(col==='vendas')rows=[['Data','Ponto','Espécie','Pix/cartão','Total apurado','Comissão','Líquido','Por máquina','Brindes repostos','Obs'],...list.map(v=>{const p=pt(v.maquinaId)||{};return[v.data,p.nome,n(v.dinheiro),n(v.pix),n(bruto(v)),n(v.comissao),n(liq(v)),(v.partes||[]).map(x=>maqNome(p,maqs(p).find(y=>y.id===x.maq)||{tam:x.tam})+' '+n(x.valor)).join(' | '),reps(v).map(r=>r.qtd+' '+((pr(r.produtoId)||{}).nome||'')).join(' | '),v.obs]})];
+  if(col==='vendas')rows=[['Data','Ponto','Espécie','Pix/cartão','Total apurado','Comissão','Líquido','Por máquina','Brindes repostos','Obs'],...list.map(v=>{const p=pt(v.maquinaId)||{};return[v.data,p.nome,n(v.dinheiro),n(v.pix),n(bruto(v)),n(v.comissao),n(liq(v)),(v.partes||[]).map(x=>parteNome(p,x)+' '+n(x.valor)).join(' | '),reps(v).map(r=>r.qtd+' '+((pr(r.produtoId)||{}).nome||'')).join(' | '),v.obs]})];
   else rows=[['Data','Categoria','Linha','Brinde','Descrição','Qtd','Valor','Pago com','Situação','Vencimento','Fornecedor','Obs'],...list.map(c=>[c.data,CATS[c.categoria]||c.categoria,LINL[linhaC(c)]||'Geral',(pr(c.produtoId)||{}).nome||'',c.descricao,c.qtd||'',n(c.valor),isVM(c)?'Visual Mídia':'Kidiversão',aberto(c)?'A pagar':'Pago',c.vence||'',c.fornecedor,c.obs])];
   return rows.map(r=>r.map(q).join(';')).join('\n');
 }
@@ -1213,7 +1222,7 @@ function vColetas(){
   if(adm&&fPt){const d=desemp(fPt);if(d.lpd!=null)h+='<p class="mut">'+esc((pt(fPt)||{}).nome)+': <b>'+pdia(d.lpd)+'</b> líquido nos últimos 6 meses, coleta a cada '+Math.round(d.ciclo)+' dias em média.</p>'}
   CSV.coletas=['vendas',vs];
   h+='<div class="tbl"><table class="stack"><thead><tr><th>Data</th><th>Ponto</th><th class="n">Apurado</th><th>Pix</th><th class="n">Comissão</th><th class="n">Líquido</th>'+(adm?'<th class="n">Lucro estimado</th><th class="n">Dias</th><th class="n">Líquido/dia</th>':'')+'<th></th></tr></thead><tbody>'+vs.map(v=>{const p=pt(v.maquinaId)||{},c=PD[v.id];
-    const det=[...(v.partes||[]).map(x=>maqNome(p,maqs(p).find(y=>y.id===x.maq)||{tam:x.tam})+' '+money(x.valor)),...reps(v).map(r=>r.qtd+'× '+((pr(r.produtoId)||{}).nome||'brinde'))].join(' · ');
+    const det=[...(v.partes||[]).map(x=>parteNome(p,x)+' '+money(x.valor)),...reps(v).map(r=>r.qtd+'× '+((pr(r.produtoId)||{}).nome||'brinde'))].join(' · ');
     return '<tr><td>'+brDate(v.data)+'</td><td><b>'+esc(p.nome||'(removido)')+'</b>'+(det?'<br><span class="mut" style="font-size:13px">'+esc(det)+'</span>':'')+(v.obs?'<br><span class="mut" style="font-size:13px">'+esc(v.obs)+'</span>':'')+'</td><td class="n">'+money(bruto(v))+'</td><td>'+(num(v.pix)?money(v.pix)+' '+(pixPend(v)?(adm?'<button class="sm" data-pixok="'+esc(v.id)+'">Confirmar</button>':'<span class="chip warn">a confirmar</span>'):''):'<span class="mut">—</span>')+'</td><td class="n">'+money(v.comissao)+'</td><td class="n"><b>'+money(liq(v))+'</b></td>'+(adm?'<td class="n">'+money(liq(v)-custoV(v,CT))+'<br><span class="mut" style="font-size:12px">brindes ≈ '+money(custoV(v,CT))+'</span></td><td class="n">'+(c&&c.dias?c.dias:'')+'</td><td class="n">'+(c&&c.lpd!=null?money(c.lpd):'')+'</td>':'')+'<td class="n"><button class="sm" data-rec="'+esc(v.id)+'">Recibo</button> '+(adm?'<button class="sm" data-coled="'+esc(v.id)+'">Editar</button>':'')+'</td></tr>'}).join('')+
     '</tbody><tfoot><tr><td>Total</td><td>'+pl(vs.length,'coleta','coletas')+'</td><td class="n">'+money(sumv(vs,bruto))+'</td><td>'+money(sumv(vs,v=>num(v.pix)))+'</td><td class="n">'+money(sumv(vs,v=>num(v.comissao)))+'</td><td class="n">'+money(sumv(vs,liq))+'</td>'+(adm?'<td class="n"><b>'+money(sumv(vs,v=>liq(v)-custoV(v,CT)))+'</b></td><td></td><td></td>':'')+'<td></td></tr></tfoot></table></div>';
   if(!adm)return h+'<p class="hint">Errou algum valor? Peça ao administrador para corrigir.</p>';
