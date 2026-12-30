@@ -383,6 +383,34 @@ const reps=v=>Array.isArray(v.reps)?v.reps:(v.produtoId&&num(v.reposto)?[{produt
 const pixPend=v=>num(v.pix)>0&&v.pixOk===false;
 const sumv=(a,f)=>a.reduce((x,y)=>x+f(y),0);
 function custoMedio(){const o={};for(const p of S.produtos){const cs=S.compras.filter(c=>c.produtoId===p.id&&isItem(c)),q=sumv(cs,c=>num(c.qtd));o[p.id]=q?sumv(cs,c=>num(c.valor))/q:0}return o}
+/* ---------- custo médio por tipo e lucro estimado de cada coleta ---------- */
+const jogPel=()=>num(cfg().jogPel)||21;
+const PRECO_PAD={'1':2,'2':4,'p':2};
+function custoTipo(){
+  const o={},q={},v={};
+  for(const c of S.compras.filter(isItem)){const t=(pr(c.produtoId)||{}).tam;if(!t||!PRECO_PAD[t])continue;q[t]=(q[t]||0)+num(c.qtd);v[t]=(v[t]||0)+num(c.valor)}
+  for(const t of ['1','2','p']){
+    if(q[t]){o[t]={c:v[t]/q[t],de:'compras'};continue}
+    // sem compra registrada: usa a média das cotações desse tipo
+    const its=[];for(const k of S.cotacoes)for(const i of k.itens||[])if((i.tam||simTipo({nome:i.nome}))===t&&num(i.qtd)&&num(i.preco))its.push(i);
+    const qq=sumv(its,i=>num(i.qtd));o[t]=qq?{c:sumv(its,i=>num(i.qtd)*num(i.preco))/qq,de:'cotações'}:{c:0,de:''};
+  }
+  return o;
+}
+/* partes de uma coleta por tipo de máquina: [{tam, valor, preco}] */
+function partesTipo(v){
+  const p=pt(v.maquinaId),ms=maqs(p);
+  if(v.partes&&v.partes.length)return v.partes.map(x=>{const m=ms.find(y=>y.id===x.maq)||{};const t=m.tam||x.tam||'1';return{tam:t,valor:num(x.valor),preco:num(m.preco)||PRECO_PAD[t]||2}});
+  const b=bruto(v);if(!ms.length)return[{tam:'1',valor:b,preco:2}];
+  // coleta antiga (sem separar por máquina): divide pelo peso de cada máquina do ponto (preço × quantidade)
+  const W=sumv(ms,m=>num(m.preco)||PRECO_PAD[m.tam]||2);
+  return ms.map(m=>{const pc=num(m.preco)||PRECO_PAD[m.tam]||2;return{tam:m.tam||'1',valor:W?b*pc/W:0,preco:pc}});
+}
+/* custo estimado dos brindes que saíram numa coleta (só a linha L, se dada) */
+function custoV(v,CT,L){CT=CT||custoTipo();
+  return sumv(partesTipo(v).filter(x=>!L||linTam(x.tam)===L),x=>{const vendas=x.preco?x.valor/x.preco:0,un=x.tam==='p'?vendas/jogPel():vendas;return un*((CT[x.tam]||{}).c||0)});
+}
+function ctLeg(CT){return [['1','1"'],['2','2"'],['p','pelúcia']].map(([t,l])=>l+' '+(CT[t]&&CT[t].c?munit(CT[t].c)+(CT[t].de==='cotações'?' (pelas cotações)':''):'sem compra ainda')).join(' · ')}
 function custoReps(vs,CM,L){return sumv(vs,v=>sumv(reps(v).filter(r=>!L||linTam((pr(r.produtoId)||{}).tam)===L),r=>num(r.qtd)*(CM[r.produtoId]||0)))}
 /* totais de um período [de, ate] */
 function linhaC(c){if(c.linha)return c.linha;const p=pr(c.produtoId);return p?linTam(p.tam):''}
@@ -479,7 +507,7 @@ const FORMS={
     ['responsavel','Responsável no ponto','text'],['telefone','WhatsApp do responsável','text','Com DDD, ex.: 88 99999-0000'],
     ['comissaoPct','Comissão do ponto (%)','money','% do valor apurado que fica com o ponto.'],['ativa','Ponto ativo','check'],
     ['maqs','Máquinas neste ponto','maqs',null,'w'],['obs','Observações','text',null,'w']]},
-  config:{t:'Ajustes',f:()=>[['nomeOp','Nome da sua operação','text','Aparece no recibo.','w'],['contato','Seu contato (telefone / Instagram)','text'],['documento','CPF / CNPJ (opcional)','text'],['diasAlerta','Avisar ponto sem coleta após (dias)','int']]},
+  config:{t:'Ajustes',f:()=>[['nomeOp','Nome da sua operação','text','Aparece no recibo.','w'],['contato','Seu contato (telefone / Instagram)','text'],['documento','CPF / CNPJ (opcional)','text'],['diasAlerta','Avisar ponto sem coleta após (dias)','int'],['jogPel','Pelúcia sai a cada quantas jogadas (média)','int','Usado para estimar o custo das pelúcias que saíram.']]},
   produtos:{t:'Brinde / produto',f:()=>[['nome','Nome','text',null,'w'],['tam','Tipo','select',[['','—'],['1','Brinde de bolinha 1"'],['2','Brinde de bolinha 2"'],['p','Pelúcia'],['x','Outro (fichas, peças…)']]],['unidade','Unidade','text','ex.: unidade, pacote, ficha'],['minimo','Estoque mínimo','int','Avisa quando o saldo ficar abaixo.'],['ajuste','Ajuste de saldo','int','Some ou subtraia para acertar com a contagem (ex.: -120).']]}
 };
 const REQ={compras:['data','valor'],despesas:['data','valor'],maquinas:['nome'],produtos:['nome'],config:[]};
@@ -498,7 +526,7 @@ function openForm(col,id,pre,cat){
   if(!it&&cat==='devolucao'){const dv=caixaAtual().deveVM;if(dv>0)d.valor=r2(dv);d.descricao='Devolução à Visual Mídia'}
   if(!it&&cat==='apagar')d.situacao='0';
   if(!it&&col==='produtos'&&pre)d.tam=pre;
-  if(col==='config')Object.assign(d,{diasAlerta:alertDays()},it||{});
+  if(col==='config')Object.assign(d,{diasAlerta:alertDays(),jogPel:jogPel()},it||{});
   if(col==='maquinas')MQ=it?maqs(it).map(m=>({...m})):[{id:'a',tam:'1',preco:2},{id:'b',tam:'1',preco:2},{id:'c',tam:'2',preco:4}];
   const fixo=col==='config';
   cur={col,sc,id:it?it.id:(fixo?'geral':null)};
@@ -1150,13 +1178,14 @@ function vColetas(){
   let h='<div class="row"><h2 style="margin:0">'+(adm?'Coletas':'Minhas coletas')+'</h2><span class="sp"></span><button class="pri sm" data-col="">+ Coleta</button></div>'+
     '<div class="row box" style="padding:10px 12px"><label style="flex:1 1 130px">De<input type="date" id="fDe" value="'+esc(fDe)+'"></label><label style="flex:1 1 130px">Até<input type="date" id="fAte" value="'+esc(fAte)+'"></label><label style="flex:2 1 180px">Ponto'+sel('fPt',[['','Todos os pontos'],...S.maquinas.map(m=>[m.id,m.nome])],fPt).replace('class="f"','')+'</label>'+(fPt||fDe||fAte?'<button class="sm" id="fClr" style="align-self:end">Limpar</button>':'')+'</div>';
   if(!vs.length)return h+'<div class="empty">Nenhuma coleta '+(fPt||fDe||fAte?'com esse filtro':'registrada ainda')+'.</div>';
+  const CT=custoTipo();
   const PD={};if(adm)for(const m of S.maquinas)for(const c of coletasPt(m.id))PD[c.ids[0]]=c;
   if(adm&&fPt){const d=desemp(fPt);if(d.lpd!=null)h+='<p class="mut">'+esc((pt(fPt)||{}).nome)+': <b>'+pdia(d.lpd)+'</b> líquido nos últimos 6 meses, coleta a cada '+Math.round(d.ciclo)+' dias em média.</p>'}
   CSV.coletas=['vendas',vs];
-  h+='<div class="tbl"><table class="stack"><thead><tr><th>Data</th><th>Ponto</th><th class="n">Apurado</th><th>Pix</th><th class="n">Comissão</th><th class="n">Líquido</th>'+(adm?'<th class="n">Dias</th><th class="n">Líquido/dia</th>':'')+'<th></th></tr></thead><tbody>'+vs.map(v=>{const p=pt(v.maquinaId)||{},c=PD[v.id];
+  h+='<div class="tbl"><table class="stack"><thead><tr><th>Data</th><th>Ponto</th><th class="n">Apurado</th><th>Pix</th><th class="n">Comissão</th><th class="n">Líquido</th>'+(adm?'<th class="n">Lucro estimado</th><th class="n">Dias</th><th class="n">Líquido/dia</th>':'')+'<th></th></tr></thead><tbody>'+vs.map(v=>{const p=pt(v.maquinaId)||{},c=PD[v.id];
     const det=[...(v.partes||[]).map(x=>maqNome(p,maqs(p).find(y=>y.id===x.maq)||{tam:x.tam})+' '+money(x.valor)),...reps(v).map(r=>r.qtd+'× '+((pr(r.produtoId)||{}).nome||'brinde'))].join(' · ');
-    return '<tr><td>'+brDate(v.data)+'</td><td><b>'+esc(p.nome||'(removido)')+'</b>'+(det?'<br><span class="mut" style="font-size:13px">'+esc(det)+'</span>':'')+(v.obs?'<br><span class="mut" style="font-size:13px">'+esc(v.obs)+'</span>':'')+'</td><td class="n">'+money(bruto(v))+'</td><td>'+(num(v.pix)?money(v.pix)+' '+(pixPend(v)?(adm?'<button class="sm" data-pixok="'+esc(v.id)+'">Confirmar</button>':'<span class="chip warn">a confirmar</span>'):''):'<span class="mut">—</span>')+'</td><td class="n">'+money(v.comissao)+'</td><td class="n"><b>'+money(liq(v))+'</b></td>'+(adm?'<td class="n">'+(c&&c.dias?c.dias:'')+'</td><td class="n">'+(c&&c.lpd!=null?money(c.lpd):'')+'</td>':'')+'<td class="n"><button class="sm" data-rec="'+esc(v.id)+'">Recibo</button> '+(adm?'<button class="sm" data-coled="'+esc(v.id)+'">Editar</button>':'')+'</td></tr>'}).join('')+
-    '</tbody><tfoot><tr><td>Total</td><td>'+pl(vs.length,'coleta','coletas')+'</td><td class="n">'+money(sumv(vs,bruto))+'</td><td>'+money(sumv(vs,v=>num(v.pix)))+'</td><td class="n">'+money(sumv(vs,v=>num(v.comissao)))+'</td><td class="n">'+money(sumv(vs,liq))+'</td>'+(adm?'<td></td><td></td>':'')+'<td></td></tr></tfoot></table></div>';
+    return '<tr><td>'+brDate(v.data)+'</td><td><b>'+esc(p.nome||'(removido)')+'</b>'+(det?'<br><span class="mut" style="font-size:13px">'+esc(det)+'</span>':'')+(v.obs?'<br><span class="mut" style="font-size:13px">'+esc(v.obs)+'</span>':'')+'</td><td class="n">'+money(bruto(v))+'</td><td>'+(num(v.pix)?money(v.pix)+' '+(pixPend(v)?(adm?'<button class="sm" data-pixok="'+esc(v.id)+'">Confirmar</button>':'<span class="chip warn">a confirmar</span>'):''):'<span class="mut">—</span>')+'</td><td class="n">'+money(v.comissao)+'</td><td class="n"><b>'+money(liq(v))+'</b></td>'+(adm?'<td class="n">'+money(liq(v)-custoV(v,CT))+'<br><span class="mut" style="font-size:12px">brindes ≈ '+money(custoV(v,CT))+'</span></td><td class="n">'+(c&&c.dias?c.dias:'')+'</td><td class="n">'+(c&&c.lpd!=null?money(c.lpd):'')+'</td>':'')+'<td class="n"><button class="sm" data-rec="'+esc(v.id)+'">Recibo</button> '+(adm?'<button class="sm" data-coled="'+esc(v.id)+'">Editar</button>':'')+'</td></tr>'}).join('')+
+    '</tbody><tfoot><tr><td>Total</td><td>'+pl(vs.length,'coleta','coletas')+'</td><td class="n">'+money(sumv(vs,bruto))+'</td><td>'+money(sumv(vs,v=>num(v.pix)))+'</td><td class="n">'+money(sumv(vs,v=>num(v.comissao)))+'</td><td class="n">'+money(sumv(vs,liq))+'</td>'+(adm?'<td class="n"><b>'+money(sumv(vs,v=>liq(v)-custoV(v,CT)))+'</b></td><td></td><td></td>':'')+'<td></td></tr></tfoot></table></div>';
   if(!adm)return h+'<p class="hint">Errou algum valor? Peça ao administrador para corrigir.</p>';
   return h+csvBtns('coletas');
 }
@@ -1278,17 +1307,19 @@ let lin='',per='mes',pDe='',pAte='',ano=+today().slice(0,4),sem=+today().slice(5
 function setPer(p){per=p;const t=today();if(p==='semana'){pDe=ymdShift(t,-6);pAte=t}else if(p==='mes'){pDe=ym(t)+'-01';pAte=t}else if(p==='ano'){pDe=t.slice(0,4)+'-01-01';pAte=t}else if(p==='30'){pDe=ymdShift(t,-29);pAte=t}}
 setPer('mes');
 function vRelatorios(){
-  const T=periodo(pDe,pAte,lin),CM=custoMedio(),CL=classes();
+  const T=periodo(pDe,pAte,lin),CM=custoMedio(),CL=classes(),CT=custoTipo();
+  const cbT=sumv(T.vs,v=>custoV(v,CT,lin));
   let h='<div class="row"><h2 style="margin:0">Relatórios</h2><span class="sp"></span><span class="seg">'+[['','Tudo'],['bolinhas','Bolinhas'],['pelucia','Pelúcia']].map(([k,l])=>'<button data-lin="'+k+'" class="'+(lin===k?'on':'')+'">'+l+'</button>').join('')+'</span><span class="seg">'+[['semana','Semana'],['30','30 dias'],['mes','Mês'],['ano','Ano']].map(([k,l])=>'<button data-per="'+k+'" class="'+(per===k?'on':'')+'">'+l+'</button>').join('')+'</span></div>'+
     '<div class="row box" style="padding:10px 12px"><label style="flex:1 1 140px">De<input type="date" id="pDe" value="'+esc(pDe)+'"></label><label style="flex:1 1 140px">Até<input type="date" id="pAte" value="'+esc(pAte)+'"></label><span class="mut" style="align-self:end;padding-bottom:10px;font-size:13px">'+brDate(pDe)+' a '+brDate(pAte)+'</span></div>';
-  h+='<div class="kpis"><div class="kpi"><div class="l">Entrou nas máquinas</div><div class="num">'+money(T.fat)+'</div><div class="d">'+pl(T.vs.length,'coleta','coletas')+'</div></div><div class="kpi"><div class="l">Comissões dos pontos</div><div class="num">'+money(T.com)+'</div><div class="d">líquido '+money(T.liq)+'</div></div><div class="kpi"><div class="l">Gastos</div><div class="num">'+money(T.gas)+'</div><div class="d">brindes '+money(T.mer)+' · despesas '+money(T.desp)+'</div></div><div class="kpi hi"><div class="l">Lucro</div><div class="num">'+money(T.luc)+'</div><div class="d">entrou − comissões − gastos</div></div></div>';
+  h+='<div class="kpis"><div class="kpi"><div class="l">Entrou nas máquinas</div><div class="num">'+money(T.fat)+'</div><div class="d">'+pl(T.vs.length,'coleta','coletas')+'</div></div><div class="kpi"><div class="l">Comissões dos pontos</div><div class="num">'+money(T.com)+'</div><div class="d">líquido '+money(T.liq)+'</div></div><div class="kpi"><div class="l">Gastos</div><div class="num">'+money(T.gas)+'</div><div class="d">brindes '+money(T.mer)+' · despesas '+money(T.desp)+'</div></div><div class="kpi hi"><div class="l">Lucro</div><div class="num">'+money(T.luc)+'</div><div class="d">entrou − comissões − gastos</div></div></div>'+
+    '<div class="box" style="margin-bottom:14px"><div class="row" style="margin:0;align-items:baseline"><span><b>Lucro estimado das coletas: <span style="font-size:22px;color:var(--green,#15803d)">'+money(T.liq-cbT)+'</span></b></span><span class="mut">líquido '+money(T.liq)+' − brindes que saíram ≈ '+money(cbT)+'</span></div><p class="hint" style="margin:6px 0 0">Usa o custo médio de cada tipo: '+ctLeg(CT)+'. Diferente do “Lucro” acima, aqui o brinde conta quando sai da máquina, não quando é comprado.</p></div>';
   const fo=[[T.inv,'Investimento em máquinas'],[T.empPag,'Parcelas de empréstimo'],[-T.empRec,'Empréstimo recebido'],[T.dev,'Devolvido à Visual Mídia'],[T.vm,'Brindes pagos pela Visual Mídia (não saiu do caixa)']].filter(x=>x[0]);
   if(lin)h+='<p class="hint">Só '+LINL[lin].toLowerCase()+': coletas das máquinas dessa linha (a comissão é dividida na mesma proporção) e gastos marcados com essa linha. Gastos “Geral” ficam só em Tudo.</p>';
   h+='<p class="mut" style="font-size:13px">'+(fo.length?'Fora do lucro, só no caixa: '+fo.map(([v,l])=>l+' '+money(Math.abs(v))).join(' · ')+'. ':'')+'Caixa no período: <b class="'+(T.caixa<0?'neg':'pos')+'">'+(T.caixa>0?'+':'')+money(T.caixa)+'</b>.</p>';
   // por ponto
-  const rows=ativos().filter(p=>!lin||maqs(p).some(m=>linTam(m.tam)===lin)||T.vs.some(v=>v.maquinaId===p.id)).map(p=>{const vs=T.vs.filter(v=>v.maquinaId===p.id),gs=coletasPt(p.id).filter(c=>c.data>=pDe&&c.data<=pAte&&c.dias),dias=sumv(gs,c=>c.dias),l=sumv(vs,v=>liq(v)*T.sh(v)),cr=custoReps(vs,CM,lin),tem=vs.some(v=>reps(v).length);return{p,n:vs.length,b:sumv(vs,v=>bruto(v)*T.sh(v)),l,dias,lpd:dias&&!lin?sumv(gs,c=>c.l)/dias:null,cr,tem}}).sort((a,b)=>b.l-a.l);
-  const anyR=rows.some(r=>r.tem);
-  h+='<div class="sec"><h3>Por ponto</h3><div class="tbl"><table class="stack"><thead><tr><th></th><th>Ponto</th><th class="n">Coletas</th><th class="n">Apurado</th><th class="n">Líquido</th><th class="n">Líquido por dia</th>'+(anyR?'<th class="n">Custo dos brindes</th><th class="n">Lucro real</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr><td>'+clsTag(CL[r.p.id])+'</td><td><b>'+esc(r.p.nome)+'</b></td><td class="n">'+r.n+'</td><td class="n">'+money(r.b)+'</td><td class="n"><b>'+money(r.l)+'</b></td><td class="n">'+pdia(r.lpd)+'</td>'+(anyR?'<td class="n">'+(r.tem?money(r.cr):'—')+'</td><td class="n">'+(r.tem?'<b>'+money(r.l-r.cr)+'</b>':'—')+'</td>':'')+'</tr>').join('')+'</tbody><tfoot><tr><td></td><td>Total</td><td class="n">'+T.vs.length+'</td><td class="n">'+money(T.fat)+'</td><td class="n">'+money(T.liq)+'</td><td></td>'+(anyR?'<td class="n">'+money(sumv(rows,r=>r.cr))+'</td><td></td>':'')+'</tr></tfoot></table></div>'+(anyR?'':'<p class="hint">Lance os brindes repostos nas coletas para ver o lucro real de cada ponto (líquido − custo dos brindes que saíram).</p>')+'</div>';
+  const rows=ativos().filter(p=>!lin||maqs(p).some(m=>linTam(m.tam)===lin)||T.vs.some(v=>v.maquinaId===p.id)).map(p=>{const vs=T.vs.filter(v=>v.maquinaId===p.id),gs=coletasPt(p.id).filter(c=>c.data>=pDe&&c.data<=pAte&&c.dias),dias=sumv(gs,c=>c.dias),l=sumv(vs,v=>liq(v)*T.sh(v)),cr=sumv(vs,v=>custoV(v,CT,lin)),tem=vs.length>0;return{p,n:vs.length,b:sumv(vs,v=>bruto(v)*T.sh(v)),l,dias,lpd:dias&&!lin?sumv(gs,c=>c.l)/dias:null,cr,tem}}).sort((a,b)=>b.l-a.l);
+  const anyR=true;
+  h+='<div class="sec"><h3>Por ponto</h3><div class="tbl"><table class="stack"><thead><tr><th></th><th>Ponto</th><th class="n">Coletas</th><th class="n">Apurado</th><th class="n">Líquido</th><th class="n">Líquido por dia</th>'+(anyR?'<th class="n">Brindes que saíram (est.)</th><th class="n">Lucro estimado</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr><td>'+clsTag(CL[r.p.id])+'</td><td><b>'+esc(r.p.nome)+'</b></td><td class="n">'+r.n+'</td><td class="n">'+money(r.b)+'</td><td class="n"><b>'+money(r.l)+'</b></td><td class="n">'+pdia(r.lpd)+'</td>'+(anyR?'<td class="n">'+(r.tem?money(r.cr):'—')+'</td><td class="n">'+(r.tem?'<b>'+money(r.l-r.cr)+'</b>':'—')+'</td>':'')+'</tr>').join('')+'</tbody><tfoot><tr><td></td><td>Total</td><td class="n">'+T.vs.length+'</td><td class="n">'+money(T.fat)+'</td><td class="n">'+money(T.liq)+'</td><td></td>'+(anyR?'<td class="n">'+money(sumv(rows,r=>r.cr))+'</td><td class="n"><b>'+money(T.liq-sumv(rows,r=>r.cr))+'</b></td>':'')+'</tr></tfoot></table></div>'+(anyR?'':'<p class="hint">Lance os brindes repostos nas coletas para ver o lucro real de cada ponto (líquido − custo dos brindes que saíram).</p>')+'</div>';
   // por tamanho
   const tm={};for(const v of T.vs)for(const x of v.partes||[]){const p=pt(v.maquinaId),m=maqs(p).find(y=>y.id===x.maq)||{tam:x.tam};const k=m.tam||x.tam||'?';if(lin&&linTam(k)!==lin)continue;tm[k]=(tm[k]||0)+num(x.valor)}
   const tk=Object.keys(tm).sort();
@@ -1310,7 +1341,7 @@ function vRelatorios(){
 
 function vAjustes(){
   const c=cfg();
-  return '<div class="row"><h2 style="margin:0">Ajustes</h2><span class="sp"></span><button class="pri sm" data-new="config">Editar ajustes</button></div><div class="cards"><div class="card"><b class="n1">'+esc(c.nomeOp||'Kidiversão')+'</b><span class="mut">'+esc([c.contato,c.documento].filter(Boolean).join(' · ')||'Sem contato no recibo')+'</span><span>Aviso de ponto sem coleta: '+alertDays()+' dias</span></div>'+
+  return '<div class="row"><h2 style="margin:0">Ajustes</h2><span class="sp"></span><button class="pri sm" data-new="config">Editar ajustes</button></div><div class="cards"><div class="card"><b class="n1">'+esc(c.nomeOp||'Kidiversão')+'</b><span class="mut">'+esc([c.contato,c.documento].filter(Boolean).join(' · ')||'Sem contato no recibo')+'</span><span>Aviso de ponto sem coleta: '+alertDays()+' dias</span><span>Pelúcia sai a cada '+jogPel()+' jogadas</span><span class="mut" style="font-size:13px">Custo médio dos brindes: '+ctLeg(custoTipo())+'</span></div>'+
     '<div class="card"><b class="n1">Acessos</b>'+ACC.slice().sort((a,b)=>a.id.localeCompare(b.id)).map(a=>'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+esc(uname(a.id))+' <span class="chip">'+(a.papel==='admin'?'administrador':'coletor')+'</span>'+(uname(a.id)==='claude'?' <span class="hint">ponte do Claude</span>':'')+'</span>'+(a.id===me.email.toLowerCase()?'<span class="mut">você</span>':'<button class="sm" data-acc-rm="'+esc(a.id)+'">Remover</button>')+'</span>').join('')+
     '<form id="accf" class="row" style="margin:8px 0 0" autocomplete="off"><input id="accu" placeholder="usuário (ex.: joao)" autocapitalize="none" spellcheck="false" style="flex:1 1 140px"><input id="accs" type="text" placeholder="senha inicial" style="flex:1 1 120px"><select id="accp" class="f"><option value="coletor">Coletor</option><option value="admin">Administrador</option></select><button class="pri sm">Criar usuário</button></form><span class="hint neg" id="acch"></span><span class="hint">Coletor só lança coletas e vê as próprias. Administrador vê e altera tudo.</span></div>'+
     '<div class="card"><b class="n1">Backup</b><span>'+S.maquinas.length+' pontos · '+S.produtos.length+' brindes · '+S.vendas.length+' coletas · '+S.compras.length+' lançamentos · '+S.cotacoes.length+' cotações</span><div class="row"><button class="sm" id="bkp">Baixar backup (JSON)</button></div>'+
