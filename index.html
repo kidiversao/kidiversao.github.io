@@ -80,10 +80,11 @@ main{padding-block:22px 60px}
 .chip.blue{background:var(--bluebg);color:var(--blue)}.chip.red{background:var(--redbg);color:var(--red)}.chip.warn{background:var(--warnbg);color:var(--warn)}.chip.pos{background:var(--posbg);color:var(--pos)}
 .pos{color:var(--pos)}.neg{color:var(--neg)}.mut{color:var(--mut)}.warn{color:var(--warn)}
 .empty{background:var(--sf);border:1px dashed var(--line);border-radius:var(--r);padding:26px;text-align:center;color:var(--mut)}
+.est{table-layout:fixed}.est th:first-child{width:38%}.est th:last-child{width:96px}
 .tbl{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);overflow:auto;box-shadow:var(--sh)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--sf2);white-space:nowrap}
-td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
 tbody tr:last-child td{border-bottom:0}
 td.n,th.n{text-align:right;white-space:nowrap}
 tfoot td{font-weight:700;border-top:1px solid var(--line);border-bottom:0;background:var(--sf2)}
@@ -94,13 +95,13 @@ tfoot td{font-weight:700;border-top:1px solid var(--line);border-bottom:0;backgr
 .bar .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
 input,select,textarea{font:15px Inter,system-ui,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sf);color:var(--ink);width:100%}
 select.f,input.f{width:auto}
-label{display:grid;gap:4px;font-size:13px;font-weight:600}
+label{display:grid;gap:4px;font-size:13px;font-weight:600;align-content:start}
 label.ck{display:flex;align-items:center;gap:8px;font-weight:500}label.ck input{width:20px;min-height:20px}
 .ov{position:fixed;inset:0;background:rgba(10,12,16,.5);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:20;overflow:auto}
 .ov.on{display:flex}
 .dlg{background:var(--sf);border-radius:18px;padding:22px;width:min(580px,100%);box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .dlg.wide{width:min(880px,100%)}
-.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 16px}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 16px;align-items:start}
 .fg .w{grid-column:1/-1}
 .hint{font-size:12px;color:var(--mut);font-weight:400}
 .sub{background:var(--sf2);border-radius:12px;padding:12px;display:grid;gap:8px;margin:0 0 14px}
@@ -175,9 +176,27 @@ body.opm nav,body.opm .acts .op{display:none!important}
  .sub .ln.c1.hd{display:none}.sub .ln.c1{grid-template-columns:minmax(0,1fr) 130px} .sub .ln.c4{grid-template-columns:1fr 1fr 36px}.sub .ln.c5{grid-template-columns:1fr 1fr}.sub .ln.c5>span:first-child{grid-column:1/-1}.sub .ln.hd>span:first-child{display:none}.sub .ln.c4 .nm{grid-column:1/-1;order:-1}
  .kpi .num{font-size:22px}
  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpis .kpi.hi{grid-column:1/-1}.kpi{padding:12px}.kpi .num{font-size:19px}.kpi .d{font-size:12px}
- header .wrap{padding-block:10px}
+ header .wrap{padding-block:10px;gap:10px}
+ /* cabeçalho: logo e usuário em cima, os botões de lançar lado a lado embaixo */
+ header .acts{display:contents}header .t{flex:1 1 auto;min-width:0}header .who{order:1;flex:none}header .acts>button{order:2;flex:1 1 28%;padding:0 8px}
+ header .who .pill{display:none}
+ /* abas (Compras/Brindes/Simular/Cotações) em grade 2×2 */
+ .seg.tabs{display:grid;grid-template-columns:1fr 1fr;width:100%}.seg.tabs button{white-space:nowrap;padding:0 6px;border-bottom:1px solid var(--line)}.seg.tabs button:nth-child(odd){border-right:1px solid var(--line)}
+ .seg{max-width:100%;overflow-x:auto}.seg button{white-space:nowrap;flex:1 0 auto}
+ /* tabelas viram cartões */
+ .tbl:has(>.stack){background:transparent;border:0;box-shadow:none;overflow:visible}
+ .stack,.stack tbody,.stack tfoot{display:block}
+ .stack tr{background:var(--sf);border:1px solid var(--line)!important;border-radius:12px;margin-bottom:8px;box-shadow:var(--sh);padding:10px 14px;gap:1px}
+ .stack tfoot tr{background:var(--sf2);font-weight:700}
+ .stack td{padding-inline-start:9.5em;line-height:1.45}
+ .stack td::before{width:9em;margin-inline-start:-9.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+ .stack td[data-l=""]{padding-inline-start:0}.stack td[data-l=""]::before{display:none}
+ .stack td:has(>button:only-child),.stack td:has(>.btns){padding-top:6px}
+ .kpis .kpi.wide{grid-column:1/-1}
+ .row>select{flex:1 1 140px;width:auto;min-width:0}
+ .att{padding:14px 16px}.att b.big{font-size:19px}
 }
-</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+</style><script>new MutationObserver(()=>{for(const k of document.querySelectorAll('.kpis')){const a=[...k.children].filter(x=>!x.classList.contains('hi'));a.forEach((x,i)=>x.classList.toggle('wide',a.length%2===1&&i===a.length-1))}for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body class="locked">
 <header><div class="wrap">
   <div class="t"><svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="16" r="13" fill="#fff" opacity=".95"/><circle cx="15" cy="13" r="4" fill="#fbbf24"/><circle cx="24" cy="12" r="4" fill="#2563eb"/><circle cx="20" cy="20" r="4" fill="#16a34a"/><circle cx="13" cy="21" r="3" fill="#c81e1e"/><circle cx="27" cy="20" r="3" fill="#f472b6"/><rect x="11" y="28" width="18" height="10" rx="3" fill="#fff"/><rect x="17" y="31" width="6" height="4" rx="1.5" fill="#c81e1e"/></svg>
@@ -548,7 +567,7 @@ function openForm(col,id,pre,cat){
   const fixo=col==='config';
   cur={col,sc,id:it?it.id:(fixo?'geral':null)};
   const Fm=FORMS[col];
-  $('#frm').innerHTML='<h2>'+(fixo?Fm.t:(it?'Editar ':'Novo'+(col==='despesas'?'a ':' '))+Fm.t.toLowerCase())+'</h2><div class="fg">'+Fm.f().map(([k,l,t,o,h])=>{
+  $('#frm').innerHTML='<h2>'+(fixo?Fm.t:(it?'Editar ':(['despesas','compras'].includes(col)?'Nova ':'Novo '))+Fm.t.toLowerCase())+'</h2><div class="fg">'+Fm.f().map(([k,l,t,o,h])=>{
     const hint=typeof o==='string'?o:(typeof h==='string'&&h!=='w'?h:'');const w=h==='w'||o==='w'?' w':'';const v=d[k]??'';
     if(t==='maqs')return '<div class="w"><label>'+l+'</label><div class="sub" id="mqs" style="margin-top:6px">'+maqRows(MQ)+'</div><button type="button" class="sm" id="madd">+ Adicionar máquina</button></div>';
     if(t==='select')return '<label class="'+w+'" data-f="'+k+'">'+l+'<select name="'+k+'">'+o.map(([a,b])=>'<option value="'+esc(a)+'"'+(String(v)===String(a)?' selected':'')+'>'+esc(b)+'</option>').join('')+'</select>'+(hint?'<span class="hint">'+esc(hint)+'</span>':'')+'</label>';
@@ -1305,7 +1324,7 @@ function vComprados(){
   return h;
 }
 function vCompras(){
-  const tabs='<span class="seg">'+[['lista','Compras'],['comprados','Brindes já comprados'],['sim','Simular pedido'],['cot','Cotações']].map(([k,l])=>'<button data-ctab="'+k+'" class="'+(cTab===k?'on':'')+'">'+l+'</button>').join('')+'</span>';
+  const tabs='<span class="seg tabs">'+[['lista','Compras'],['comprados','Brindes já comprados'],['sim','Simular pedido'],['cot','Cotações']].map(([k,l])=>'<button data-ctab="'+k+'" class="'+(cTab===k?'on':'')+'">'+l+'</button>').join('')+'</span>';
   if(cTab==='sim')return '<div class="row"><h2 style="margin:0">Simular pedido</h2><span class="sp"></span>'+tabs+'</div>'+vSim();
   if(cTab==='comprados')return '<div class="row"><h2 style="margin:0">Brindes já comprados</h2><span class="sp"></span>'+tabs+'</div>'+vComprados();
   let cs=sorted('compras').filter(isItem);if(fMesC)cs=cs.filter(c=>ym(c.data)===fMesC);
@@ -1339,7 +1358,7 @@ function vEstoque(){
   const E=estoque(),G=[['1','Cápsulas 1"'],['2','Cápsulas 2"'],['p','Pelúcias'],['','Outros']];
   h+='<p class="mut" style="margin-top:-4px;font-size:14px">Saldo = comprado − reposto nas coletas ± ajuste. Para acertar com a contagem, edite o brinde e use o <b>ajuste de saldo</b>.</p>';
   for(const [t,l] of G){const a=E.filter(p=>t?p.tam===t:!['1','2','p'].includes(p.tam));if(!a.length)continue;
-    h+='<div class="sec" style="margin-top:18px"><h3>'+l+' <span class="mut" style="font-weight:500">· '+sumv(a,p=>p.saldo).toLocaleString('pt-BR')+' em estoque</span></h3><div class="tbl"><table class="stack"><thead><tr><th>Brinde</th><th class="n">Comprado</th><th class="n">Reposto</th><th class="n">Ajuste</th><th class="n">Saldo</th><th class="n">Custo médio</th><th></th></tr></thead><tbody>'+a.map(p=>
+    h+='<div class="sec" style="margin-top:18px"><h3>'+l+' <span class="mut" style="font-weight:500">· '+sumv(a,p=>p.saldo).toLocaleString('pt-BR')+' em estoque</span></h3><div class="tbl"><table class="stack est"><thead><tr><th>Brinde</th><th class="n">Comprado</th><th class="n">Reposto</th><th class="n">Ajuste</th><th class="n">Saldo</th><th class="n">Custo médio</th><th></th></tr></thead><tbody>'+a.map(p=>
     '<tr><td>'+esc(p.nome)+'</td><td class="n">'+p.comprado+'</td><td class="n">'+p.reposto+'</td><td class="n">'+(num(p.ajuste)?(num(p.ajuste)>0?'+':'')+num(p.ajuste):'')+'</td><td class="n '+(num(p.minimo)&&p.saldo<num(p.minimo)?'neg':'')+'"><b>'+p.saldo+'</b></td><td class="n">'+(p.custo?munit(p.custo):'')+'</td><td class="n"><button class="sm" data-edit="produtos:'+esc(p.id)+'">Editar</button></td></tr>').join('')+'</tbody></table></div></div>'}
   return h;
 }
