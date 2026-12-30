@@ -153,6 +153,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .card.dup{border-color:#f0c36d;box-shadow:0 0 0 2px #fde7b0}
 .duprow{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .dupbox{background:#fff7e6;border:1px solid #f0c36d;border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}
+.chip.green{background:#e7f6ec;color:#15803d}.qsug:empty{display:none}.qsug{background:var(--bluebg);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5}.qsug button{margin-left:6px}
 .qty{display:inline-flex;align-items:center;gap:6px}.qty input{width:70px;text-align:center}.qty button{width:40px;padding:0}
 .simt{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}.simt b{font-size:18px}
 @media(max-width:640px){.simc{grid-template-columns:1fr}.simc img{width:100%;height:160px}.simf{grid-template-columns:1fr 1fr}.simf .nm{grid-column:1/-1}}
@@ -651,6 +652,7 @@ function openQ(id,modoCompra,pre){
     '<button class="sm" id="qadd" type="button">+ Adicionar brinde</button>'+
     '<div class="fg"><label>Frete<input id="q_frete" inputmode="decimal" value="'+esc(fm(Q.frete))+'"></label><label>Outras taxas<input id="q_taxas" inputmode="decimal" value="'+esc(fm(Q.taxas))+'"></label><label>Desconto<input id="q_desconto" inputmode="decimal" value="'+esc(fm(Q.desconto))+'"></label>'+
     '<label>Dividir frete e taxas<span><span class="seg" id="qrat"><button type="button" data-r="valor">Pelo valor</button><button type="button" data-r="qtd">Pela quantidade</button></span></span><span class="hint" id="qrh"></span></label>'+
+    '<div class="w qsug" id="qsug"></div>'+
     '<label class="w">Observações<input id="q_obs" value="'+esc(Q.obs)+'"></label></div>'+
     '<div class="qsum" id="qsum"></div>'+
     '<div class="row">'+(modoCompra?'<button class="pri" id="qbuy" type="button">Registrar compra</button><button id="qsave" type="button">Salvar só como cotação</button>':'<button class="pri" id="qsave" type="button">Salvar cotação</button>'+(done?'':'<button id="qbuy" type="button">Registrar como compra</button>'))+'<button id="qcancel" type="button">Fechar</button><span class="sp"></span></div><p class="hint neg" id="qerr"></p>';
@@ -659,6 +661,7 @@ function openQ(id,modoCompra,pre){
   $('#qadd').onclick=()=>{Q.itens.push(blankItem());rowsQ();const ins=$$('#qrows input[data-k=nome]');ins[ins.length-1].focus()};
   if(!done)$('#qpag').onclick=e=>{const b=e.target.closest('[data-p]');if(b){Q.pagoPor=b.dataset.p;updQ()}};
   $('#qrat').onclick=e=>{const b=e.target.closest('[data-r]');if(b){Q.rateio=b.dataset.r;updQ()}};
+  $('#qsug').onclick=e=>{const b=e.target.closest('[data-rs]');if(b){Q.rateio=b.dataset.rs;updQ()}};
   $('#qcancel').onclick=closeQ;
   $('#qsave').onclick=()=>saveQ(false);
   if(!done)$('#qbuy').onclick=()=>saveQ(true);
@@ -679,8 +682,31 @@ function updQ(){
   for(const b of $$('#qrat button'))b.classList.toggle('on',b.dataset.r===(Q.rateio||'valor'));
   for(const b of $$('#qpag button'))b.classList.toggle('on',b.dataset.p===(Q.pagoPor||''));
   if($('#qph'))$('#qph').textContent=Q.pagoPor==='vm'?'Entra no lucro, não sai do caixa agora e fica como dívida com a Visual Mídia.':'Sai do caixa do Kidiversão.';
+  sugRat(c);
   $('#qrh').textContent=Q.rateio==='qtd'?'Cada unidade leva a mesma parte do frete.':'Item mais caro leva mais frete (mais comum).';
   $('#qsum').innerHTML='<div class="kpi"><div class="l">Brindes</div><div class="num">'+money(c.sub)+'</div><div class="d">'+c.tq+' unidades</div></div><div class="kpi"><div class="l">Frete + taxas − desconto</div><div class="num">'+money(c.extra)+'</div><div class="d">+'+c.pct.toFixed(1).replace('.',',')+'% sobre os brindes</div></div><div class="kpi hi"><div class="l">Total da compra</div><div class="num">'+money(c.total)+'</div><div class="d">'+(c.tq?'média '+munit(c.total/c.tq)+' por unidade':'')+'</div></div>';
+}
+/* Sugere como dividir o frete olhando o que pesa mais no pedido */
+function sugRat(c){
+  const el=$('#qsug');if(!el)return;
+  const it=c.it.filter(i=>i.qtd&&i.preco&&String(i.nome||'').trim());
+  if(it.length<2||!c.extra){el.innerHTML='';return}
+  const tp=i=>{if(i.tam)return i.tam;const p=S.produtos.find(x=>String(x.nome).trim().toLowerCase()===String(i.nome).trim().toLowerCase());return p&&p.tam?p.tam:simTipo({nome:i.nome})};
+  const T=it.map(tp),tipos=[...new Set(T)],lab={'1':'cápsulas 1"','2':'cápsulas 2"','p':'pelúcias','x':'outros itens'};
+  const ps=it.map(i=>i.preco),mx=Math.max(...ps),mn=Math.min(...ps),raz=mn?mx/mn:1;
+  let r,por;
+  if(tipos.includes('p')&&tipos.length>1){r='valor';por='tem <b>pelúcias junto com cápsulas</b>: a pelúcia é bem maior e ocupa muito mais espaço na caixa, e ela também é o item mais caro. Dividindo pelo valor, ela leva a parte maior do frete, que é o justo'}
+  else if(tipos.includes('1')&&tipos.includes('2')){r='valor';por='tem <b>cápsulas de 1" e de 2"</b>: a de 2" é maior e mais pesada, e também é a mais cara. Dividindo pelo valor, ela leva mais frete'}
+  else if(tipos.length===1&&tipos[0]!=='x'&&raz>1.5){r='qtd';por='são todos <b>'+lab[tipos[0]]+'</b>, do mesmo tamanho: o frete depende de quantas unidades vêm, não do preço. Pelo valor, o brinde mais caro levaria frete a mais sem ocupar mais espaço'}
+  else if(raz<=1.5){r=Q.rateio||'valor';var tf=1;por='os preços são parecidos, então <b>tanto faz</b>: a diferença entre as duas formas é de centavos'}
+  else{r='valor';por='os itens são diferentes entre si; dividindo pelo valor, o mais caro (que costuma ser o maior) leva mais frete'}
+  // exemplo: item mais afetado
+  const alt=calcQ({...Q,rateio:r==='qtd'?'valor':'qtd'}),cur=calcQ({...Q,rateio:r});
+  let ex='';{let best=null;cur.it.forEach((i,n)=>{if(!(i.qtd&&i.preco))return;const d=Math.abs(i.unit-alt.it[n].unit);if(!best||d>best.d)best={d,n,i}});
+    if(best&&best.d>=.005)ex=' Ex.: <b>'+esc(best.i.nome)+'</b> fica com custo final de '+munit(cur.it[best.n].unit)+' por unidade assim, contra '+munit(alt.it[best.n].unit)+' da outra forma.'}
+  const on=(Q.rateio||'valor')===r,nm=r==='qtd'?'pela quantidade':'pelo valor';
+  if(typeof tf!=='undefined'&&tf){el.innerHTML='<b>Tanto faz dividir pelo valor ou pela quantidade</b>: os preços dos itens são parecidos, então a diferença é de centavos.';return}
+  el.innerHTML='<b>Sugestão: dividir '+nm+'</b>, porque '+por+'.'+ex+(on?' <span class="chip green">em uso</span>':' <button type="button" class="sm" data-rs="'+r+'">Usar esta</button>');
 }
 function closeQ(){$('#ovq').classList.remove('on');Q=null}
 $('#ovq').addEventListener('click',e=>{if(e.target.id==='ovq')closeQ()});
