@@ -643,7 +643,7 @@ function drawColeta(){
     '<div class="fg"><label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
     '</div>'+
     '<div class="sum3"><div><span class="l">Total arrecadado</span><b id="s_tot"></b></div><div class="hl"><span class="l">Comissão do ponto</span><b id="s_com"></b></div><div class="adm"><span class="l">Valor restante</span><b id="s_liq"></b></div></div>'+
-    '<div class="adm"><label>Brindes e pelúcias repostos <span class="hint">(opcional: baixa do estoque e mostra o lucro real)</span></label><div class="sub" id="c_reps" style="margin-top:6px"></div><button type="button" class="sm" id="c_radd" style="margin:-6px 0 14px">+ Outro brinde</button></div>'+
+    '<div class="adm"'+(CO.reps.some(r=>r.produtoId)?'':' hidden')+'><label>Brindes e pelúcias repostos <span class="hint">(opcional: baixa do estoque e mostra o lucro real)</span></label><div class="sub" id="c_reps" style="margin-top:6px"></div><button type="button" class="sm" id="c_radd" style="margin:-6px 0 14px">+ Outro brinde</button></div>'+
     '<label>Observações<input id="c_obs" value="'+esc(CO.obs)+'" autocomplete="off"></label>'+
     '<div class="row" style="margin-top:16px"><button class="pri" type="submit">'+(CO.id?'Salvar':'Registrar coleta')+'</button><button type="button" id="c_x">Cancelar</button><span class="sp"></span>'+(CO.id&&role==='admin'?'<button type="button" class="sm danger" id="c_rm">Apagar</button>':'')+'</div><p class="hint neg" id="c_err"></p>';
   drawReps();
