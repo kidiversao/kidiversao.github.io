@@ -134,7 +134,7 @@ textarea{min-height:120px;font:13px ui-monospace,Menlo,monospace}
 details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .rc{background:#fff;color:#111;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;border-radius:6px;padding:18px 16px;max-width:340px;margin:12px auto;box-shadow:0 2px 12px rgba(0,0,0,.15)}
 .rc .c{text-align:center}.rc hr{border:0;border-top:1px dashed #888;margin:10px 0}
-.rc .l{display:flex;justify-content:space-between;gap:10px}.rc .l span:last-child{white-space:nowrap}
+.rc .l{display:grid;grid-template-columns:minmax(0,1fr) 1.2em auto;gap:0 6px;align-items:baseline}.rc .l span:last-child{white-space:nowrap;text-align:right}.rc .l .s{text-align:center}.rc .l.big{font-size:inherit}.rc .l.m{grid-template-columns:minmax(0,1fr) 1.5ch 12ch}.rc .l.tot{border-top:1px solid #111;margin-top:6px;padding-top:6px}
 .rc .big{font-weight:700;font-size:16px}.rc .sig{margin-top:34px;border-top:1px solid #111;text-align:center;font-size:12px;padding-top:4px}
 .flux th:first-child,.flux td:first-child{position:sticky;left:0;background:var(--sf);z-index:1}
 .flux thead th:first-child,.flux tfoot td:first-child{background:var(--sf2)}
@@ -1098,21 +1098,22 @@ function reciboRows(v){
   if(p.responsavel)R.push({t:'l',a:'Responsável',b:p.responsavel});
   R.push({t:'hr'});
   if(num(v.pix))R.push({t:'l',a:'Espécie',b:money(v.dinheiro)},{t:'l',a:'Pix / cartão',b:money(v.pix)});
-  R.push({t:'l',a:'Valor total',b:money(bruto(v)),bold:1});
-  R.push({t:'hr'},{t:'l',a:'Comissão do ponto'+(pct?' ('+String(pct).replace('.',',')+'%)':''),b:money(v.comissao),bold:1});
+  // conta do acerto: arrecadado − comissão = restante (símbolo numa coluna só, valores alinhados à direita)
+  R.push({t:'l',a:'Arrecadado total',b:money(bruto(v)),bold:1},
+    {t:'l',a:'Comissão'+(pct?' ('+String(pct).replace('.',',')+'%)':''),s:'-',b:money(v.comissao)},
+    {t:'l',a:'Valor restante',s:'=',b:money(liq(v)),bold:1,top:1});
   const rs=reps(v);if(rs.length)R.push({t:'hr'},...rs.map(r=>({t:'l',a:'Reposto: '+((pr(r.produtoId)||{}).nome||'brinde'),b:String(r.qtd)})));
   if(v.obs)R.push({t:'p',a:'Obs.: '+v.obs});
-  R.push({t:'sig',a:'Responsável pelo ponto'},{t:'p',a:'Nome: ____________________'},{t:'p',a:'Data: ____/____/______'});
   return R;
 }
 function showRecibo(v){
   const sh=!!(navigator.canShare&&window.File&&navigator.canShare({files:[new File(['x'],'x.pdf',{type:'application/pdf'})]}));
   $('#rpdf').textContent=sh?'Enviar PDF':'Baixar PDF';$('#rpdf').dataset.share=sh?'1':'';
   recRows=reciboRows(v);recName='recibo-'+((pt(v.maquinaId)||{}).nome||'ponto').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-')+'-'+v.data+'.pdf';
-  $('#rcpt').innerHTML='<div class="rc">'+recRows.map(r=>r.t==='hr'?'<hr>':r.t==='c'?'<div class="c'+(r.bold?' big':'')+'">'+esc(r.a)+'</div>':r.t==='l'?'<div class="l'+(r.bold?' big':'')+'"><span>'+esc(r.a)+'</span><span>'+esc(r.b)+'</span></div>':r.t==='sig'?'<div class="sig">'+esc(r.a)+'</div>':'<div>'+esc(r.a)+'</div>').join('')+'</div>';
+  $('#rcpt').innerHTML='<div class="rc">'+recRows.map(r=>r.t==='hr'?'<hr>':r.t==='c'?'<div class="c'+(r.bold?' big':'')+'">'+esc(r.a)+'</div>':r.t==='l'?'<div class="l'+(r.bold?' big':'')+(r.top?' tot':'')+(/^-?R\$/.test(String(r.b))?' m':'')+'"><span>'+esc(r.a)+'</span><span class="s">'+esc(r.s||'')+'</span><span>'+esc(r.b)+'</span></div>':r.t==='sig'?'<div class="sig">'+esc(r.a)+'</div>':'<div>'+esc(r.a)+'</div>').join('')+'</div>';
   $('#ovr').classList.add('on');
 }
-const recText=()=>recRows.map(r=>r.t==='hr'?'--------------------':r.t==='l'?(r.bold?'*'+r.a+': '+r.b+'*':r.a+': '+r.b):r.t==='sig'?'\n____________________\n'+r.a:(r.bold?'*'+r.a+'*':r.a)).join('\n');
+const recText=()=>recRows.map(r=>r.t==='hr'?'--------------------':r.t==='l'?(r.bold?'*'+r.a+':* ':r.a+': ')+(r.s?r.s+' ':'')+r.b:r.t==='sig'?'\n____________________\n'+r.a:(r.bold?'*'+r.a+'*':r.a)).join('\n');
 $('#rclose').onclick=()=>$('#ovr').classList.remove('on');
 $('#ovr').addEventListener('click',e=>{if(e.target.id==='ovr')$('#ovr').classList.remove('on')});
 $('#rcopy').onclick=async()=>{try{await navigator.clipboard.writeText(recText());toast('Texto copiado: cole no WhatsApp.')}catch(e){toast('Não foi possível copiar.')}};
@@ -1124,7 +1125,7 @@ function buildPdf(){
     doc.setFont('helvetica',r.bold?'bold':'normal');doc.setFontSize(r.bold?10.5:9.5);
     if(r.t==='hr'){doc.setLineDashPattern([1,1],0);doc.line(L,y-2,Rt,y-2);doc.setLineDashPattern([],0);y+=4;continue}
     if(r.t==='c'){doc.text(String(r.a),W/2,y,{align:'center'});y+=6;continue}
-    if(r.t==='l'){doc.text(String(r.a),L,y);doc.text(String(r.b),Rt,y,{align:'right'});y+=6;continue}
+    if(r.t==='l'){if(r.top){doc.line(L,y-4.2,Rt,y-4.2);y+=1}doc.text(String(r.a),L,y);if(r.s)doc.text(r.s,Rt-24,y,{align:'center'});doc.text(String(r.b),Rt,y,{align:'right'});y+=6;continue}
     if(r.t==='sig'){y+=12;doc.line(L+6,y-4,Rt-6,y-4);doc.text(String(r.a),W/2,y,{align:'center'});y+=4;continue}
     const ls=doc.splitTextToSize(String(r.a),Rt-L);doc.text(ls,L,y);y+=6*ls.length;
   }
