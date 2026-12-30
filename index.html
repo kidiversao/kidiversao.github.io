@@ -735,6 +735,20 @@ function lerTexto(t){
   if(best)o.nome=best.toLowerCase().replace(/(^|\s)(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
   return o;
 }
+/* Nome do título em destaque na coluna da direita (acima de "pacote c/ ... un." e do preço). */
+const capW=w=>/\d/.test(w)?w.toUpperCase():/^(de|da|do|com|e|c\/)$/i.test(w)?w.toLowerCase():w.charAt(0).toUpperCase()+w.slice(1).toLowerCase();
+function nomeColuna(d,W){
+  const ws=[];let li=0;for(const b of d.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){li++;let wi=0;for(const x of l.words||[])ws.push({...x,li,wi:wi++})}
+  const rs=ws.find(x=>/^R\$/.test(x.text));if(!rs)return '';
+  const col=rs.bbox.x0-W*.04;
+  const dir=ws.filter(x=>x.bbox.x0>=col);
+  const stop=dir.filter(x=>/pacote|acote|unid|^un\.?$|^R\$|^\(/i.test(x.text)).reduce((m,x)=>Math.min(m,x.bbox.y0),Infinity);
+  if(!isFinite(stop))return '';
+  const nm=dir.filter(x=>(x.bbox.y0+x.bbox.y1)/2<stop&&x.confidence>40).map(x=>({t:x.text.replace(/[^\p{L}\d"”'\/.-]/gu,'').replace(/”/g,'"'),li:x.li,wi:x.wi})).filter(x=>x.t&&/[\p{L}\d]/u.test(x.t));
+  if(!nm.length)return '';
+  nm.sort((a,b)=>a.li-b.li||a.wi-b.wi);
+  return nm.map(x=>capW(x.t)).join(' ').replace(/\s+/g,' ').trim();
+}
 async function simAdd(files){
   for(const f of files){
     if(!f.type.startsWith('image/'))continue;
@@ -742,7 +756,7 @@ async function simAdd(files){
     const im=await loadImg(url),it={id:uid(),thumb:canvasOf(im,Math.min(240,im.width)).toDataURL('image/jpeg',.75),nome:'',un:'',preco:'',pacotes:1,st:'lendo'};
     await imgPut(it.id,canvasOf(im,Math.min(1800,im.width)).toDataURL('image/jpeg',.88));
     SIM.itens.push(it);simSave();render();
-    (async()=>{try{const w=await ocrWorker();const c=canvasOf(im,Math.min(2600,im.width*3));const r=await w.recognize(c);const o=lerTexto(r.data.text||'');
+    (async()=>{try{const w=await ocrWorker();const c=canvasOf(im,Math.min(2600,im.width*3));const r=await w.recognize(c,{},{blocks:true,text:true});const o=lerTexto(r.data.text||'');const nc=nomeColuna(r.data,c.width);if(nc)o.nome=nc;
       if(o.nome&&!it.nome)it.nome=o.nome;if(o.un&&!it.un)it.un=o.un;if(o.preco&&!it.preco){if(o.precoPacote&&o.un)it.preco=r2(o.preco/o.un);else it.preco=o.preco}
       it.st=(o.preco&&o.un)?'ok':'falta'}catch(e){it.st='erro'}simSave();render()})();
   }
