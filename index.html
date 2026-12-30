@@ -804,9 +804,7 @@ async function simAdd(files){
     const im=await loadImg(url),it={id:uid(),thumb:canvasOf(im,Math.min(240,im.width)).toDataURL('image/jpeg',.75),nome:'',un:'',preco:'',pacotes:1,st:'lendo'};
     await imgPut(it.id,canvasOf(im,Math.min(1800,im.width)).toDataURL('image/jpeg',.88));
     SIM.itens.push(it);simSave();render();
-    (async()=>{try{const w=await ocrWorker();const o=await lerImagem(w,im);
-      if(o.nome&&!it.nome)it.nome=o.nome;if(o.un&&!it.un)it.un=o.un;if(o.preco&&!it.preco){if(o.precoPacote&&o.un)it.preco=r2(o.preco/o.un);else it.preco=o.preco}
-      it.st=(o.preco&&o.un)?'ok':'falta'}catch(e){it.st='erro'}simSave();render()})();
+    lerItem(it,im,false);
   }
 }
 const SIMT=[['1','Cápsulas 1"'],['2','Cápsulas 2"'],['p','Pelúcias'],['x','Outros']];
@@ -896,11 +894,22 @@ async function zoomSim(k){
   $('#z_prev').disabled=k<=0;$('#z_next').disabled=k>=SIM.itens.length-1;
   $('#ovz').classList.add('on');
 }
+/* lê a imagem e preenche o item; com troca=true substitui nome, unidades e preço pelos da imagem nova */
+async function lerItem(it,im,troca){
+  try{const w=await ocrWorker();const o=await lerImagem(w,im);
+    const pr=o.preco?(o.precoPacote&&o.un?r2(o.preco/o.un):o.preco):null;
+    if(o.nome&&(troca||!it.nome)){if(troca&&o.nome!==it.nome){delete it.tipo;['venda','com','jog'].forEach(q=>delete it[q])}it.nome=o.nome}
+    if(o.un&&(troca||!it.un))it.un=o.un;
+    if(pr&&(troca||!it.preco))it.preco=pr;
+    it.st=(o.preco&&o.un)?'ok':'falta'}catch(e){it.st='erro'}
+  simSave();render();
+  if(troca){const k=SIM.itens.indexOf(it);if(k>=0&&$('#ovz').classList.contains('on')&&zk===k)zoomSim(k);toast(it.st==='ok'?'Imagem trocada e dados atualizados. Confira.':'Imagem trocada, mas não consegui ler tudo. Confira os dados.')}
+}
 async function trocarImg(f){
   const i=SIM.itens[zk];if(!i||!f||!f.type.startsWith('image/'))return;
   const url=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(f)});
   const im=await loadImg(url);i.thumb=canvasOf(im,Math.min(240,im.width)).toDataURL('image/jpeg',.75);
-  await imgPut(i.id,canvasOf(im,Math.min(1800,im.width)).toDataURL('image/jpeg',.88));simSave();render();zoomSim(zk);toast('Imagem trocada.');
+  await imgPut(i.id,canvasOf(im,Math.min(1800,im.width)).toDataURL('image/jpeg',.88));i.st='lendo';simSave();render();zoomSim(zk);toast('Imagem trocada. Lendo os dados…');lerItem(i,im,true);
 }
 document.addEventListener('change',e=>{if(e.target.id==='z_file'){trocarImg(e.target.files[0]);e.target.value=''}});
 document.addEventListener('click',e=>{const id=e.target.id;
