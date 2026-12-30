@@ -154,6 +154,14 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .duprow{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .dupbox{background:#fff7e6;border:1px solid #f0c36d;border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}
 .chip.green{background:#e7f6ec;color:#15803d}.qparc{background:var(--sf2);border-radius:10px;padding:12px}.qparc .g2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:640px){.qparc .g2{grid-template-columns:1fr 1fr}}.qpprev{margin-top:10px;font-size:14px;line-height:1.7}
+body.opm nav,body.opm .acts .op{display:none!important}
+.opw{max-width:640px;margin:0 auto}.opl{display:grid;gap:10px}
+.opc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--sf);font:inherit;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.opc:active{transform:scale(.99)}.opc .opn{font-size:18px;font-weight:700;color:var(--ink)}.opc .opd{font-size:14px;font-weight:600;color:var(--red);margin-top:4px}
+.opc.ok{border-color:#86efac;background:#f0fdf4}.opc.ok .opd{color:#15803d}
+.opday{margin-bottom:12px;padding:10px 12px}.opr{display:grid;gap:6px}.opri{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sf)}
+.btnl{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-weight:600;text-decoration:none;color:var(--ink)}
+.toast button{white-space:nowrap;flex:none}
 .qsug:empty{display:none}.qsug{background:var(--bluebg);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5}.qsug button{margin-left:6px}
 .qty{display:inline-flex;align-items:center;gap:6px}.qty input{width:70px;text-align:center}.qty button{width:40px;padding:0}
 .simt{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}.simt b{font-size:18px}
@@ -189,6 +197,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
   <section class="view" id="v-estoque"></section>
   <section class="view" id="v-relatorios"></section>
   <section class="view" id="v-ajustes"></section>
+  <section class="view" id="v-operador"></section>
 </div></main>
 <div class="ov" id="ov"><form class="dlg" id="frm" novalidate></form></div>
 <div class="ov" id="ovc"><form class="dlg" id="cfm" novalidate></form></div>
@@ -649,7 +658,7 @@ $('#cfm').addEventListener('submit',e=>{
   const rs=CO.reps.filter(r=>r.produtoId&&Math.round(num(r.qtd))>0).map(r=>({produtoId:r.produtoId,qtd:Math.round(num(r.qtd))}));
   if(rs.length)o.reps=rs;
   const isNew=!CO.id;put('vendas',o);closeColeta();
-  toast(isNew?'Coleta registrada: '+money(o.dinheiro+o.pix-o.comissao)+' para você.':'Coleta atualizada.',()=>showRecibo(S.vendas.find(x=>x.id===o.id)||o),'Ver recibo');
+  toast(isNew?(role==='coletor'?'Coleta registrada. Comissão do ponto: '+money(o.comissao)+'.':'Coleta registrada: '+money(o.dinheiro+o.pix-o.comissao)+' para você.'):'Coleta atualizada.',()=>showRecibo(S.vendas.find(x=>x.id===o.id)||o),'Ver recibo');
 });
 
 /* ---------- pagar conta ---------- */
@@ -1172,6 +1181,26 @@ function vPainel(){
 }
 
 let fPt='',fDe='',fAte='';
+/* ---------- tela do operador (link para quem faz a coleta) ---------- */
+const opLink=()=>location.origin+location.pathname+'#operador';
+function vOperador(){
+  const nome=uname(me.email),hoje=today();
+  const minhas=sorted('vendas').filter(v=>role!=='coletor'||v.criadoPor===me.uid);
+  const ult={};for(const v of minhas)if(!ult[v.maquinaId]||v.data>ult[v.maquinaId])ult[v.maquinaId]=v.data;
+  const pts=ativos().slice().sort((a,b)=>String(ult[a.id]||'').localeCompare(String(ult[b.id]||''))||String(a.nome).localeCompare(b.nome));
+  const doDia=minhas.filter(v=>v.data===hoje);
+  let h='<div class="opw">'+(role!=='coletor'?'<div class="note on" style="display:block;margin-bottom:12px">Você está vendo a tela do operador. <a href="#ajustes">Voltar aos Ajustes</a></div>':'')+
+    '<h2 style="margin:0 0 4px">Olá, '+esc(nome)+'!</h2><p class="mut" style="margin:0 0 14px">Toque no ponto para lançar a coleta. Em cada máquina, coloque quanto tinha em <b>espécie</b> e quanto em <b>Pix</b>.</p>';
+  if(doDia.length)h+='<div class="box opday"><b>Hoje: '+pl(doDia.length,'coleta','coletas')+' · '+money(sumv(doDia,bruto))+'</b><span class="mut"> arrecadado · comissões '+money(sumv(doDia,v=>num(v.comissao)))+'</span></div>';
+  h+='<div class="opl">'+pts.map(p=>{const u=ult[p.id],d=u?Math.round((new Date(hoje+'T12:00')-new Date(u+'T12:00'))/864e5):null,feito=u===hoje;
+    return '<button class="opc'+(feito?' ok':'')+'" data-col="'+esc(p.id)+'"><span class="opn">'+esc(p.nome)+'</span><span class="mut">'+esc([p.bairro,[].concat(maqResumo(p)||[]).join(' + ')].filter(Boolean).join(' · '))+'</span><span class="opd">'+(feito?'✓ coletado hoje':u?'última coleta há '+pl(d,'dia','dias'):'ainda sem coleta')+'</span></button>'}).join('')+'</div>';
+  const rec=minhas.slice(0,8);
+  if(rec.length)h+='<h3 style="margin:22px 0 8px">'+(role==='coletor'?'Suas últimas coletas':'Últimas coletas')+'</h3><div class="opr">'+rec.map(v=>'<div class="opri"><span><b>'+esc((pt(v.maquinaId)||{}).nome||'')+'</b><br><span class="mut">'+brDate(v.data)+' · '+money(bruto(v))+'</span></span><button class="sm" data-rec="'+esc(v.id)+'">Recibo</button></div>').join('')+'</div>';
+  h+='<p class="hint" style="margin-top:18px">Dica: no celular, abra o menu do navegador e toque em <b>Adicionar à tela inicial</b>. O link vira um aplicativo.</p>';
+  if(role==='coletor')h+='<p class="hint">Errou algum valor? Avise o administrador para corrigir.</p>';
+  return h+'</div>';
+}
+function opMsg(u){return 'Olá! Para lançar as coletas das máquinas da Kidiversão, abra este link no celular:\n'+opLink()+'\n\nEntre com o usuário *'+u+'* e a senha que eu te passei.\n\nEm cada ponto: toque no nome, coloque quanto tinha em espécie e no Pix de cada máquina e toque em Salvar. Depois pode mostrar o recibo para o responsável do ponto.'}
 function vColetas(){
   const adm=role==='admin';
   let vs=sorted('vendas');if(fPt)vs=vs.filter(v=>v.maquinaId===fPt);if(fDe)vs=vs.filter(v=>v.data>=fDe);if(fAte)vs=vs.filter(v=>v.data<=fAte);
@@ -1344,6 +1373,9 @@ function vAjustes(){
   return '<div class="row"><h2 style="margin:0">Ajustes</h2><span class="sp"></span><button class="pri sm" data-new="config">Editar ajustes</button></div><div class="cards"><div class="card"><b class="n1">'+esc(c.nomeOp||'Kidiversão')+'</b><span class="mut">'+esc([c.contato,c.documento].filter(Boolean).join(' · ')||'Sem contato no recibo')+'</span><span>Aviso de ponto sem coleta: '+alertDays()+' dias</span><span>Pelúcia sai a cada '+jogPel()+' jogadas</span><span class="mut" style="font-size:13px">Custo médio dos brindes: '+ctLeg(custoTipo())+'</span></div>'+
     '<div class="card"><b class="n1">Acessos</b>'+ACC.slice().sort((a,b)=>a.id.localeCompare(b.id)).map(a=>'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+esc(uname(a.id))+' <span class="chip">'+(a.papel==='admin'?'administrador':'coletor')+'</span>'+(uname(a.id)==='claude'?' <span class="hint">ponte do Claude</span>':'')+'</span>'+(a.id===me.email.toLowerCase()?'<span class="mut">você</span>':'<button class="sm" data-acc-rm="'+esc(a.id)+'">Remover</button>')+'</span>').join('')+
     '<form id="accf" class="row" style="margin:8px 0 0" autocomplete="off"><input id="accu" placeholder="usuário (ex.: joao)" autocapitalize="none" spellcheck="false" style="flex:1 1 140px"><input id="accs" type="text" placeholder="senha inicial" style="flex:1 1 120px"><select id="accp" class="f"><option value="coletor">Coletor</option><option value="admin">Administrador</option></select><button class="pri sm">Criar usuário</button></form><span class="hint neg" id="acch"></span><span class="hint">Coletor só lança coletas e vê as próprias. Administrador vê e altera tudo.</span></div>'+
+    '<div class="card"><b class="n1">Link do operador</b><span>Quem faz a coleta abre este link no celular, entra com o usuário de <b>coletor</b> e só vê a tela de lançar coletas.</span><input readonly value="'+esc(opLink())+'" onclick="this.select()" style="font-size:13px">'+
+      (ACC.some(a=>a.papel==='coletor')?'<label>Enviar para'+sel('opu',ACC.filter(a=>a.papel==='coletor').map(a=>[uname(a.id),uname(a.id)]),'').replace('class="f"','')+'</label>':'<span class="hint">Crie primeiro um usuário <b>Coletor</b> em Acessos, ao lado.</span>')+
+      '<div class="row"><button class="sm" id="opcp">Copiar link</button>'+(ACC.some(a=>a.papel==='coletor')?'<button class="pri sm" id="opwa">Enviar no WhatsApp</button>':'')+'<a class="sm btnl" href="#operador">Ver como o operador</a></div><span class="hint">A senha não vai na mensagem: passe para ele pessoalmente.</span></div>'+
     '<div class="card"><b class="n1">Backup</b><span>'+S.maquinas.length+' pontos · '+S.produtos.length+' brindes · '+S.vendas.length+' coletas · '+S.compras.length+' lançamentos · '+S.cotacoes.length+' cotações</span><div class="row"><button class="sm" id="bkp">Baixar backup (JSON)</button></div>'+
     '<details><summary>Importar backup</summary><p class="hint">Escolha o arquivo .json ou cole o conteúdo abaixo. Registros com o mesmo id são substituídos.</p><input type="file" id="impf" accept=".json,application/json" style="margin:4px 0 8px"><textarea id="impt" placeholder="{ &quot;maquinas&quot;: [...] }"></textarea><div class="row"><button class="sm" id="impb">Importar</button><span class="hint" id="imph"></span></div></details></div></div>';
 }
@@ -1358,13 +1390,13 @@ async function doImport(){
   try{for(let i=0;i<ops.length;i+=400){const bt=F.writeBatch(fdb);for(const [k,id,b] of ops.slice(i,i+400))bt.set(F.doc(fdb,k,id),b);await bt.commit()}
     h.textContent='';$('#impt').value='';toast(ops.length+' registros importados.')}catch(e){h.textContent='Erro ao importar: '+(e.code||e.message)}
 }
-const VIEWS={painel:vPainel,coletas:vColetas,pontos:vPontos,financeiro:vFinanceiro,compras:vCompras,estoque:vEstoque,relatorios:vRelatorios,ajustes:vAjustes};
+const VIEWS={operador:vOperador,painel:vPainel,coletas:vColetas,pontos:vPontos,financeiro:vFinanceiro,compras:vCompras,estoque:vEstoque,relatorios:vRelatorios,ajustes:vAjustes};
 const OLD={resumo:'painel',vendas:'coletas',maquinas:'pontos',despesas:'financeiro',produtos:'estoque',cotacoes:'compras'};
-function route(){let h=location.hash.slice(1);if(OLD[h])h=OLD[h];if(role==='coletor')return 'coletas';return VIEWS[h]?h:'painel'}
+function route(){let h=location.hash.slice(1);if(OLD[h])h=OLD[h];if(role==='coletor')return h==='coletas'?'coletas':'operador';return VIEWS[h]?h:'painel'}
 let rq=0;
 function render(){if(!role||rq)return;rq=requestAnimationFrame(()=>{rq=0;draw()})}
 function draw(){
-  const r=route();
+  const r=route();document.body.classList.toggle('opm',r==='operador');
   for(const a of $$('#tabs a'))a.classList.toggle('on',a.getAttribute('href')==='#'+r);
   for(const k in VIEWS){const el=$('#v-'+k);el.classList.toggle('on',k===r);if(k===r&&!(k==='ajustes'&&$('#impt')&&$('#impt').value.trim())){try{el.innerHTML=VIEWS[k]()}catch(e){console.error(e);el.innerHTML='<div class="empty">Erro ao montar a tela: '+esc(e.message)+'</div>'}}}
   const b=(id,fn)=>{const e=$('#'+id);if(e)e.onchange=()=>{fn(e.value);render()}};
@@ -1376,6 +1408,8 @@ function draw(){
   b('fPt',v=>fPt=v);b('fDe',v=>fDe=v);b('fAte',v=>fAte=v);b('fCat',v=>fCat=v);b('fMesD',v=>fMesD=v);b('fMesC',v=>fMesC=v);
   b('pDe',v=>{pDe=v;per=''});b('pAte',v=>{pAte=v;per=''});b('selAno',v=>ano=+v);
   simBind();
+  if($('#opcp'))$('#opcp').onclick=async()=>{try{await navigator.clipboard.writeText(opLink());toast('Link copiado.')}catch(e){toast(opLink())}};
+  if($('#opwa'))$('#opwa').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent(opMsg($('#opu').value)),'_blank');
   const fc=$('#fClr');if(fc)fc.onclick=()=>{fPt=fDe=fAte='';render()};
 }
 addEventListener('hashchange',()=>{if(OLD[location.hash.slice(1)])history.replaceState(null,'','#'+OLD[location.hash.slice(1)]);render()});
