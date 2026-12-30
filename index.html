@@ -127,6 +127,7 @@ label.ck{display:flex;align-items:center;gap:8px;font-weight:500}label.ck input{
 .gate p{margin:0;color:var(--mut)}
 body.locked nav,body.locked main,body.locked .acts .op{display:none}
 body.coletor .adm{display:none!important}
+body.coletor .sum3{grid-template-columns:1fr 1fr}
 textarea{min-height:120px;font:13px ui-monospace,Menlo,monospace}
 details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .rc{background:#fff;color:#111;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;border-radius:6px;padding:18px 16px;max-width:340px;margin:12px auto;box-shadow:0 2px 12px rgba(0,0,0,.15)}
@@ -610,8 +611,8 @@ function drawColeta(){
     '</div>'+
     '<div class="fg"><label>Comissão do ponto<input id="c_com" inputmode="decimal" value=""><span class="hint" id="c_comh"></span></label>'+
     '</div>'+
-    '<div class="sum3"><div><span class="l">Total apurado</span><b id="s_tot"></b></div><div><span class="l">Comissão do ponto</span><b id="s_com"></b></div><div class="me"><span class="l">Fica para você</span><b id="s_liq"></b></div></div>'+
-    '<label>Brindes e pelúcias repostos <span class="hint">(opcional: baixa do estoque e mostra o lucro real)</span></label><div class="sub" id="c_reps" style="margin-top:6px"></div><button type="button" class="sm" id="c_radd" style="margin:-6px 0 14px">+ Outro brinde</button>'+
+    '<div class="sum3"><div><span class="l">Total apurado</span><b id="s_tot"></b></div><div><span class="l">Comissão do ponto</span><b id="s_com"></b></div><div class="me adm"><span class="l">Fica para você</span><b id="s_liq"></b></div></div>'+
+    '<div class="adm"><label>Brindes e pelúcias repostos <span class="hint">(opcional: baixa do estoque e mostra o lucro real)</span></label><div class="sub" id="c_reps" style="margin-top:6px"></div><button type="button" class="sm" id="c_radd" style="margin:-6px 0 14px">+ Outro brinde</button></div>'+
     '<label>Observações<input id="c_obs" value="'+esc(CO.obs)+'" autocomplete="off"></label>'+
     '<div class="row" style="margin-top:16px"><button class="pri" type="submit">'+(CO.id?'Salvar':'Registrar coleta')+'</button><button type="button" id="c_x">Cancelar</button><span class="sp"></span>'+(CO.id&&role==='admin'?'<button type="button" class="sm danger" id="c_rm">Apagar</button>':'')+'</div><p class="hint neg" id="c_err"></p>';
   drawReps();
