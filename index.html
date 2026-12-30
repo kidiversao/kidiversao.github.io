@@ -710,13 +710,14 @@ async function ocrWorker(){
   tw=window.Tesseract.createWorker('por',1,{langPath:TLANG,gzip:true});return tw;
 }
 function loadImg(src){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=src})}
-function canvasOf(im,w){const c=document.createElement('canvas'),k=w/im.width;c.width=Math.round(w);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);return c}
+function canvasOf(im,w){const c=document.createElement('canvas'),k=w/im.width;c.width=Math.round(w);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);return c}
 const semAc=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function lerTexto(t){
   const o={};
   const lines=t.split('\n').map(l=>l.trim()).filter(Boolean);
   // preço
   const pm=/R\$\s*(\d{1,4}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})/i.exec(t);
+  if(!pm){const q=/R\$\s*(\d)(\d{2})(?!\d)/.exec(t);if(q){o.preco=num(q[1]+','+q[2])}}
   if(pm){o.preco=num(pm[1]);const dep=t.slice(pm.index+pm[0].length,pm.index+pm[0].length+18).toLowerCase();if(/pct|pacote|cx|caixa/.test(dep)&&!/\bun/.test(dep))o.precoPacote=true}
   // unidades por pacote
   const um=/(?:pacote|pct|pc|caixa|cx|embalagem)\.?\s*(?:com|c\/|de)?\s*(\d{1,4})\s*(?:un|unid|pe[çc]as|p[çc])/i.exec(t)||/(\d{1,4})\s*(?:unidades|unid\.?|un\.)/i.exec(t);
@@ -740,15 +741,60 @@ const capW=w=>/\d/.test(w)?w.toUpperCase():/^(de|da|do|com|e|c\/)$/i.test(w)?w.t
 function nomeColuna(d,W){
   const ws=[];let li=0;for(const b of d.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){li++;let wi=0;for(const x of l.words||[])ws.push({...x,li,wi:wi++})}
   const rs=ws.find(x=>/^R\$/.test(x.text));if(!rs)return '';
-  const col=rs.bbox.x0-W*.04;
-  const dir=ws.filter(x=>x.bbox.x0>=col);
+  const anc=ws.filter(x=>x.bbox.y0>=rs.bbox.y0-W*.2&&/^R\$|^\(?pacote|^consultar|^para$/i.test(x.text)&&Math.abs(x.bbox.x0-rs.bbox.x0)<W*.05);
+  const edge=Math.min(rs.bbox.x0,...anc.map(x=>x.bbox.x0)),col=edge-W*.04;
+  // palavra que atravessa a borda da coluna (ex.: o título da imagem grudado no título da direita): fica só com as letras da direita
+  const dir=[];
+  for(const x of ws){
+    if(x.bbox.x0>=col){dir.push(x);continue}
+    if(x.bbox.x1<=col+W*.02)continue;
+    const sy=(x.symbols||[]).filter(c=>c.bbox.x0>=edge-W*.006);
+    if(sy.length>=2)dir.push({...x,text:sy.map(c=>c.text).join(''),bbox:{...x.bbox,x0:sy[0].bbox.x0},confidence:sumv(sy,c=>c.confidence)/sy.length});
+  }
   const stop=dir.filter(x=>/pacote|acote|unid|^un\.?$|^R\$|^\(/i.test(x.text)).reduce((m,x)=>Math.min(m,x.bbox.y0),Infinity);
   if(!isFinite(stop))return '';
-  const nm=dir.filter(x=>(x.bbox.y0+x.bbox.y1)/2<stop&&x.confidence>40).map(x=>({t:x.text.replace(/[^\p{L}\d"”'\/.-]/gu,'').replace(/”/g,'"'),li:x.li,wi:x.wi})).filter(x=>x.t&&/[\p{L}\d]/u.test(x.t));
+  const nm=dir.filter(x=>(x.bbox.y0+x.bbox.y1)/2<stop&&x.confidence>15).map(x=>({t:x.text.replace(/[^\p{L}\d"”'\/.-]/gu,'').replace(/”/g,'"'),li:x.li,wi:x.wi,c:x.confidence})).filter(x=>x.t&&/[\p{L}\d]/u.test(x.t));
   if(!nm.length)return '';
   nm.sort((a,b)=>a.li-b.li||a.wi-b.wi);
-  return nm.map(x=>capW(x.t)).join(' ').replace(/\s+/g,' ').trim();
+  nomeColuna.conf=sumv(nm,x=>x.c)/nm.length;
+  return nm.map(x=>capW(x.t)).join(' ').replace(/\s+/g,' ').trim().replace(/\s([12])['’]*$/,' $1"');
 }
+/* Ampliação de boa qualidade (Lanczos), em tons de cinza: o navegador amplia borrado e a leitura erra. */
+function ampliar(im,k){
+  const W=Math.min(Math.round(im.width*k),2800);k=W/im.width;const H=Math.round(im.height*k);
+  const c0=canvasOf(im,im.width),d0=c0.getContext('2d').getImageData(0,0,c0.width,c0.height).data,w0=c0.width,h0=c0.height;
+  const g=new Float32Array(w0*h0);for(let i=0;i<w0*h0;i++)g[i]=.3*d0[i*4]+.59*d0[i*4+1]+.11*d0[i*4+2];
+  const L=x=>x===0?1:Math.abs(x)>=3?0:3*Math.sin(Math.PI*x)*Math.sin(Math.PI*x/3)/(Math.PI*Math.PI*x*x);
+  const taps=(n0,n1)=>{const r=[];for(let o=0;o<n1;o++){const c=(o+.5)/k-.5,f=Math.floor(c);const ix=[],wt=[];let sw=0;for(let j=f-2;j<=f+3;j++){const ww=L(c-j);ix.push(Math.min(n0-1,Math.max(0,j)));wt.push(ww);sw+=ww}r.push([ix,wt.map(x=>x/sw)])}return r};
+  const tx=taps(w0,W),ty=taps(h0,H),m=new Float32Array(W*h0);
+  for(let y=0;y<h0;y++){const row=y*w0;for(let x=0;x<W;x++){const [ix,wt]=tx[x];let v=0;for(let j=0;j<6;j++)v+=g[row+ix[j]]*wt[j];m[y*W+x]=v}}
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x2=c.getContext('2d'),od=x2.createImageData(W,H),o=od.data;
+  for(let y=0;y<H;y++){const [iy,wt]=ty[y];for(let x=0;x<W;x++){let v=0;for(let j=0;j<6;j++)v+=m[iy[j]*W+x]*wt[j];v=v<0?0:v>255?255:v;const p=(y*W+x)*4;o[p]=o[p+1]=o[p+2]=v;o[p+3]=255}}
+  x2.putImageData(od,0,0);return c;
+}
+/* Lê a imagem em mais de uma versão (tamanhos e preto-e-branco) e junta o melhor de cada leitura. */
+function pb(c,lim){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const g=.3*p[i]+.59*p[i+1]+.11*p[i+2];const v=lim?(g<lim?0:255):g;p[i]=p[i+1]=p[i+2]=v}x.putImageData(d,0,0);return c}
+async function lerImagem(w,im){
+  const vs=[[3,0],[2,0],[3,160],[2,190],[4,0]];const o={},log=[];
+  for(const [k,lim] of vs){
+    const c=ampliar(im,k);if(lim)pb(c,lim);
+    const r=await w.recognize(c,{},{blocks:true,text:true});
+    const t=lerTexto(r.data.text||''),nc=nomeColuna(r.data,c.width);if(nc)t.nome=acento(nc,r.data.text||'');
+    log.push([k,lim,t]);
+    if(t.preco&&!o.preco){o.preco=t.preco;o.precoPacote=t.precoPacote}
+    if(t.un&&!o.un&&t.un!==Math.round(t.preco*100))o.un=t.un;
+    const cf=nc?nomeColuna.conf:0;t.cf=cf;
+    if(nc&&cf>(o.cf||0)){o.nome=t.nome;o.cf=cf}
+    if(o.preco&&o.un&&o.cf>=75)break;
+  }
+  if(!o.nome){const t=log.find(x=>x[2].nome);if(t)o.nome=t[2].nome}
+  if(o.nome)o.nome=o.nome.split(' ').map(w=>ACENTOS[w.toLowerCase()]||w).join(' ');
+  window.__ocrLog=log;return o;
+}
+/* devolve acentos que a leitura do título tirou, usando a mesma palavra escrita com acento em outro ponto da imagem */
+const ACENTOS={agua:'Água',pelucia:'Pelúcia',pelucias:'Pelúcias',ima:'Ímã',imas:'Ímãs',dinossauro:'Dinossauro',onibus:'Ônibus',coracao:'Coração',coracoes:'Corações',balao:'Balão',baloes:'Balões',leao:'Leão',caes:'Cães',pinguim:'Pinguim',unicornio:'Unicórnio',unicornios:'Unicórnios',magico:'Mágico',magica:'Mágica',fantasticos:'Fantásticos',silicone:'Silicone',mao:'Mão',maos:'Mãos',pe:'Pé',pes:'Pés',ovo:'Ovo',joia:'Joia',anel:'Anel',aneis:'Anéis',relogio:'Relógio',relogios:'Relógios',oculos:'Óculos',carrinho:'Carrinho',heroi:'Herói',herois:'Heróis',mini:'Mini',fluorescente:'Fluorescente',neon:'Neon',musica:'Música',animais:'Animais',bebe:'Bebê',bebes:'Bebês'};
+function acento(n,txt){const m={};for(const w of txt.split(/[^\p{L}]+/u))if(w&&w!==semAc(w))m[semAc(w).toLowerCase()]=w;
+  return n.split(' ').map(w=>{const a=m[semAc(w).toLowerCase()];return a&&semAc(w)===w?capW(a):w}).join(' ')}
 async function simAdd(files){
   for(const f of files){
     if(!f.type.startsWith('image/'))continue;
@@ -756,7 +802,7 @@ async function simAdd(files){
     const im=await loadImg(url),it={id:uid(),thumb:canvasOf(im,Math.min(240,im.width)).toDataURL('image/jpeg',.75),nome:'',un:'',preco:'',pacotes:1,st:'lendo'};
     await imgPut(it.id,canvasOf(im,Math.min(1800,im.width)).toDataURL('image/jpeg',.88));
     SIM.itens.push(it);simSave();render();
-    (async()=>{try{const w=await ocrWorker();const c=canvasOf(im,Math.min(2600,im.width*3));const r=await w.recognize(c,{},{blocks:true,text:true});const o=lerTexto(r.data.text||'');const nc=nomeColuna(r.data,c.width);if(nc)o.nome=nc;
+    (async()=>{try{const w=await ocrWorker();const o=await lerImagem(w,im);
       if(o.nome&&!it.nome)it.nome=o.nome;if(o.un&&!it.un)it.un=o.un;if(o.preco&&!it.preco){if(o.precoPacote&&o.un)it.preco=r2(o.preco/o.un);else it.preco=o.preco}
       it.st=(o.preco&&o.un)?'ok':'falta'}catch(e){it.st='erro'}simSave();render()})();
   }
