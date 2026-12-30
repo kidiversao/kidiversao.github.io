@@ -758,9 +758,10 @@ function nomeColuna(d,W){
   }
   const stop=dir.filter(x=>/pacote|acote|unid|^un\.?$|^R\$|^\(/i.test(x.text)).reduce((m,x)=>Math.min(m,x.bbox.y0),Infinity);
   if(!isFinite(stop))return '';
-  const nm=dir.filter(x=>(x.bbox.y0+x.bbox.y1)/2<stop&&x.confidence>15).map(x=>({t:x.text.replace(/[^\p{L}\d"”'\/.-]/gu,'').replace(/”/g,'"'),li:x.li,wi:x.wi,c:x.confidence})).filter(x=>x.t&&/[\p{L}\d]/u.test(x.t));
+  const nm=dir.filter(x=>(x.bbox.y0+x.bbox.y1)/2<stop&&(x.confidence>=60||(x.text.replace(/[^\p{L}\d]/gu,'').length>=4&&x.confidence>15))).map(x=>({t:x.text.replace(/[^\p{L}\d"”'\/.-]/gu,'').replace(/”/g,'"'),li:x.li,wi:x.wi,c:x.confidence})).filter(x=>x.t&&/[\p{L}\d]/u.test(x.t));
   if(!nm.length)return '';
   nm.sort((a,b)=>a.li-b.li||a.wi-b.wi);
+  for(const x of nm)if(/^[12]['’"”]*$/.test(x.t))x.t=x.t[0]+'"';
   nomeColuna.conf=sumv(nm,x=>x.c)/nm.length;
   return nm.map(x=>capW(x.t)).join(' ').replace(/\s+/g,' ').trim().replace(/\s([12])['’]*$/,' $1"');
 }
