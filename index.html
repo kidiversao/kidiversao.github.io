@@ -1096,10 +1096,10 @@ function reciboRows(v){
   R.push({t:'hr'},{t:'c',a:'RECIBO DE COLETA',bold:1},{t:'l',a:'Data',b:brDate(v.data)},{t:'l',a:'Ponto',b:p.nome||'-'});
   if(p.responsavel)R.push({t:'l',a:'Responsável',b:p.responsavel});
   R.push({t:'hr'});
-  if(Array.isArray(v.partes)&&v.partes.length)for(const x of v.partes)R.push({t:'l',a:parteNome(p,x),b:money(x.valor)});
+  if(Array.isArray(v.partes)&&v.partes.length>1)for(const x of v.partes)R.push({t:'l',a:parteNome(p,x),b:money(x.valor)});
   if(num(v.pix))R.push({t:'l',a:'Espécie',b:money(v.dinheiro)},{t:'l',a:'Pix / cartão',b:money(v.pix)});
-  R.push({t:'l',a:'Valor apurado',b:money(bruto(v)),bold:1});
-  R.push({t:'hr'},{t:'l',a:'Comissão do ponto'+(pct?' ('+String(pct).replace('.',',')+'%)':''),b:money(v.comissao),bold:1},{t:'l',a:'Valor da operação',b:money(liq(v))});
+  R.push({t:'l',a:'Valor total',b:money(bruto(v)),bold:1});
+  R.push({t:'hr'},{t:'l',a:'Comissão do ponto'+(pct?' ('+String(pct).replace('.',',')+'%)':''),b:money(v.comissao),bold:1});
   const rs=reps(v);if(rs.length)R.push({t:'hr'},...rs.map(r=>({t:'l',a:'Reposto: '+((pr(r.produtoId)||{}).nome||'brinde'),b:String(r.qtd)})));
   if(v.obs)R.push({t:'p',a:'Obs.: '+v.obs});
   R.push({t:'sig',a:'Responsável pelo ponto'},{t:'p',a:'Nome: ____________________'},{t:'p',a:'Data: ____/____/______'});
