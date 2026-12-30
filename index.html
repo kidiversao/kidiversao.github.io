@@ -163,7 +163,7 @@ body.opm nav,body.opm .acts .op{display:none!important}
 .opc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--sf);font:inherit;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .opc:active{transform:scale(.99)}.opc .opn{font-size:18px;font-weight:700;color:var(--ink)}.opc .opd{font-size:14px;font-weight:600;color:var(--red);margin-top:4px}
 .opc.ok{border-color:color-mix(in srgb,var(--pos) 45%,transparent);background:var(--posbg)}.opc.ok .opd{color:var(--pos)}
-.opday{margin-bottom:12px;padding:10px 12px}.opr{display:grid;gap:6px}.opri{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sf)}
+.opday{margin-bottom:12px;padding:10px 12px}.opmh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:16px 2px 6px;font-size:15px}.opmh .mut{font-size:13px}.opr{display:grid;gap:6px}.opri{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sf)}
 .btnl{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-weight:600;text-decoration:none;color:var(--ink)}
 .toast button{white-space:nowrap;flex:none}
 .qsug:empty{display:none}.qsug{background:var(--bluebg);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5}.qsug button{margin-left:6px}
@@ -1273,8 +1273,12 @@ function vOperador(){
   if(doDia.length)h+='<div class="box opday"><b>Hoje: '+pl(doDia.length,'coleta','coletas')+' · '+money(sumv(doDia,bruto))+'</b><span class="mut"> arrecadado · comissões '+money(sumv(doDia,v=>num(v.comissao)))+'</span></div>';
   h+='<div class="opl">'+pts.map(p=>{const u=ult[p.id],d=u?Math.round((new Date(hoje+'T12:00')-new Date(u+'T12:00'))/864e5):null,feito=u===hoje;
     return '<button class="opc'+(feito?' ok':'')+'" data-col="'+esc(p.id)+'"><span class="opn">'+esc(p.nome)+'</span>'+(p.bairro?'<span class="mut">'+esc(p.bairro)+'</span>':'')+'<span class="opd">'+(feito?'✓ coletado hoje':u?'última coleta há '+pl(d,'dia','dias'):'ainda sem coleta')+'</span></button>'}).join('')+'</div>';
-  const rec=minhas.slice(0,8);
-  if(rec.length)h+='<h3 style="margin:22px 0 8px">'+(role==='coletor'?'Suas últimas coletas':'Últimas coletas')+'</h3><div class="opr">'+rec.map(v=>'<div class="opri"><span><b>'+esc((pt(v.maquinaId)||{}).nome||'')+'</b><br><span class="mut">'+brDate(v.data)+' · '+money(bruto(v))+'</span></span><span class="row" style="margin:0;gap:6px;flex-wrap:nowrap">'+(podeCorrigir(v)?'<button class="sm" data-coled="'+esc(v.id)+'">Corrigir</button>':'')+'<button class="sm" data-rec="'+esc(v.id)+'">Recibo</button></span></div>').join('')+'</div>';
+  const recM=[...new Set(minhas.map(v=>ym(v.data)))].slice(0,3),rec=minhas.filter(v=>recM.includes(ym(v.data)));// os 3 últimos meses com coleta, inteiros
+  if(rec.length){h+='<h3 style="margin:22px 0 4px">'+(role==='coletor'?'Suas últimas coletas':'Últimas coletas')+'</h3>';
+    // separadas por mês, cada mês com o total e a comissão
+    const ms=[...new Set(rec.map(v=>ym(v.data)))];
+    for(const k of ms){const a=rec.filter(v=>ym(v.data)===k);
+      h+='<div class="opmh"><b>'+esc(mesNome(k))+'</b><span class="mut">'+pl(a.length,'coleta','coletas')+' · '+money(sumv(a,bruto))+' · comissões '+money(sumv(a,v=>num(v.comissao)))+'</span></div><div class="opr">'+a.map(v=>'<div class="opri"><span><b>'+esc((pt(v.maquinaId)||{}).nome||'')+'</b><br><span class="mut">'+brDate(v.data)+' · '+money(bruto(v))+'</span></span><span class="row" style="margin:0;gap:6px;flex-wrap:nowrap">'+(podeCorrigir(v)?'<button class="sm" data-coled="'+esc(v.id)+'">Corrigir</button>':'')+'<button class="sm" data-rec="'+esc(v.id)+'">Recibo</button></span></div>').join('')+'</div>'}}
   h+='<p class="hint" style="margin-top:18px">Dica: no celular, abra o menu do navegador e toque em <b>Adicionar à tela inicial</b>. O link vira um aplicativo.</p>';
   if(role==='coletor')h+='<p class="hint">Errou algum valor? Toque em <b>Corrigir</b>: dá para corrigir até '+EDIT_H+' horas depois de lançar. Depois disso, avise o administrador.</p>';
   return h+'</div>';
