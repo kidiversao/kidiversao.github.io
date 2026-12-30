@@ -153,7 +153,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px}
 .card.dup{border-color:#f0c36d;box-shadow:0 0 0 2px #fde7b0}
 .duprow{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .dupbox{background:#fff7e6;border:1px solid #f0c36d;border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}
-.chip.green{background:#e7f6ec;color:#15803d}.qsug:empty{display:none}.qsug{background:var(--bluebg);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5}.qsug button{margin-left:6px}
+.chip.green{background:#e7f6ec;color:#15803d}.qparc{background:var(--sf2);border-radius:10px;padding:12px}.qparc .g2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:640px){.qparc .g2{grid-template-columns:1fr 1fr}}.qpprev{margin-top:10px;font-size:14px;line-height:1.7}
+.qsug:empty{display:none}.qsug{background:var(--bluebg);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5}.qsug button{margin-left:6px}
 .qty{display:inline-flex;align-items:center;gap:6px}.qty input{width:70px;text-align:center}.qty button{width:40px;padding:0}
 .simt{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}.simt b{font-size:18px}
 @media(max-width:640px){.simc{grid-template-columns:1fr}.simc img{width:100%;height:160px}.simf{grid-template-columns:1fr 1fr}.simf .nm{grid-column:1/-1}}
@@ -254,7 +255,7 @@ const cfg=()=>S.config.find(x=>x.id==='geral')||{};
 const alertDays=()=>num(cfg().diasAlerta)||20;
 let FA=null,F=null,fdb=null,auth=null,me=null,role=null,unsubs=[],ACC=[];
 const FB='https://www.gstatic.com/firebasejs/11.0.2/';
-const KEEP=['criadoPor','criadoPorEmail','criadoEm','soEstoque','cotacaoId','origem'];
+const KEEP=['criadoPor','criadoPorEmail','criadoEm','soEstoque','cotacaoId','origem','partesLinha'];
 function put(col,item){
   const id=item.id||uid();const body={...item};delete body.id;
   const prev=S[col].find(x=>x.id===id);
@@ -385,6 +386,8 @@ function custoMedio(){const o={};for(const p of S.produtos){const cs=S.compras.f
 function custoReps(vs,CM,L){return sumv(vs,v=>sumv(reps(v).filter(r=>!L||linTam((pr(r.produtoId)||{}).tam)===L),r=>num(r.qtd)*(CM[r.produtoId]||0)))}
 /* totais de um período [de, ate] */
 function linhaC(c){if(c.linha)return c.linha;const p=pr(c.produtoId);return p?linTam(p.tam):''}
+/* parte de um lançamento que é de cada linha (boleto de pedido misto guarda partesLinha) */
+const shC=(c,L)=>c.partesLinha?(num(c.valor)?num(c.partesLinha[L])/num(c.valor):0):(linhaC(c)===L?1:0);
 function shareV(v,L){
   if(!L)return 1;const p=pt(v.maquinaId),ps=Array.isArray(v.partes)?v.partes:[];
   const tot=sumv(ps,x=>num(x.valor));
@@ -393,9 +396,9 @@ function shareV(v,L){
 }
 function periodo(de,ate,L){
   const inn=d=>d&&d>=de&&d<=ate,SH=new Map();
-  const vs=S.vendas.filter(v=>{if(!inn(v.data))return false;const x=shareV(v,L);SH.set(v.id,x);return x>0}),cs=S.compras.filter(c=>inn(c.data)&&!isFora(c)&&(!L||linhaC(c)===L));
+  const vs=S.vendas.filter(v=>{if(!inn(v.data))return false;const x=shareV(v,L);SH.set(v.id,x);return x>0}),cs=S.compras.filter(c=>inn(c.data)&&!isFora(c)&&(!L||shC(c,L)>0));
   const sh=v=>SH.has(v.id)?SH.get(v.id):1;
-  const op=cs.filter(c=>!FORA.includes(c.categoria)),s=a=>sumv(a,c=>num(c.valor));
+  const op=cs.filter(c=>!FORA.includes(c.categoria)),s=a=>sumv(a,c=>num(c.valor)*(L?shC(c,L):1));
   const fat=sumv(vs,v=>bruto(v)*sh(v)),com=sumv(vs,v=>num(v.comissao)*sh(v)),gas=s(op),mer=s(op.filter(isMer));
   const inv=s(cs.filter(c=>c.categoria==='investimento')),ec=cs.filter(c=>c.categoria==='emprestimo');
   const empPag=s(ec.filter(c=>num(c.valor)>0)),empRec=-s(ec.filter(c=>num(c.valor)<0));
@@ -646,7 +649,7 @@ function openQ(id,modoCompra,pre){
   const done=Q.status==='comprada';
   $('#qed').innerHTML='<h2>'+(modoCompra?'Nova compra':it?'Cotação':'Nova cotação')+(done?' <span class="chip">já comprada</span>':'')+'</h2><p class="hint" style="margin:4px 0 0">'+(modoCompra?'Lance cada brinde com a quantidade e o preço unitário. O frete é dividido entre eles e tudo entra no estoque.':'Lance os brindes com o preço unitário do fornecedor. O frete e as taxas são divididos para dar o custo final de cada unidade.')+'</p>'+
     '<div class="fg"><label>Fornecedor<input id="q_fornecedor" value="'+esc(Q.fornecedor)+'" autocomplete="off"></label><label>Data<input type="date" id="q_data" value="'+esc(Q.data)+'"></label>'+
-    '<label>Linha'+sel('q_linha',LIN,Q.linha||'').replace('class="f"','')+'</label>'+(done?'':'<label class="w">Pago com<span><span class="seg" id="qpag"><button type="button" data-p="">Caixa do Kidiversão</button><button type="button" data-p="vm">Visual Mídia</button></span></span><span class="hint" id="qph"></span></label>')+'</div>'+
+    '<label>Linha'+sel('q_linha',LIN,Q.linha||'').replace('class="f"','')+'</label>'+(done?'':'<label class="w">Pago com<span><span class="seg" id="qpag"><button type="button" data-p="">Caixa do Kidiversão</button><button type="button" data-p="vm">Visual Mídia</button></span></span><span class="hint" id="qph"></span></label>')+(done||!modoCompra?'':'<label class="w">Pagamento<span><span class="seg" id="qforma"><button type="button" data-f="">À vista</button><button type="button" data-f="boleto">Parcelado no boleto</button></span></span></label><div class="w qparc" id="qparc"><div class="g2"><label>Parcelas<input id="q_pn" inputmode="numeric" value="'+esc((Q.parc||{}).n||2)+'"></label><label>1º vencimento<input type="date" id="q_pv" value="'+esc((Q.parc||{}).venc||addDias(Q.data||today(),30))+'"></label><label>De quantos em quantos dias<input id="q_pi" inputmode="numeric" value="'+esc((Q.parc||{}).int||30)+'"></label><label class="ck" style="align-self:end"><input type="checkbox" id="q_pf"'+((Q.parc||{}).freteVista===false?'':' checked')+'>Frete e taxas pagos à vista</label></div><div id="qpprev" class="qpprev"></div></div>')+'</div>'+
     '<datalist id="dlp">'+S.produtos.map(p=>'<option value="'+esc(p.nome)+'">').join('')+'</datalist>'+
     '<div style="overflow-x:auto"><table class="qt"><thead><tr><th>Brinde</th><th class="n">Qtd</th><th class="n">Preço un.</th><th></th><th class="n">Subtotal</th><th class="n">Frete/taxas</th><th class="n">Custo final un.</th></tr></thead><tbody id="qrows"></tbody></table></div>'+
     '<button class="sm" id="qadd" type="button">+ Adicionar brinde</button>'+
@@ -661,6 +664,10 @@ function openQ(id,modoCompra,pre){
   $('#qadd').onclick=()=>{Q.itens.push(blankItem());rowsQ();const ins=$$('#qrows input[data-k=nome]');ins[ins.length-1].focus()};
   if(!done)$('#qpag').onclick=e=>{const b=e.target.closest('[data-p]');if(b){Q.pagoPor=b.dataset.p;updQ()}};
   $('#qrat').onclick=e=>{const b=e.target.closest('[data-r]');if(b){Q.rateio=b.dataset.r;updQ()}};
+  if($('#qforma')){Q.parc=Q.parc||{n:2,venc:addDias(Q.data||today(),30),int:30,freteVista:true};
+    $('#qforma').onclick=e=>{const b=e.target.closest('[data-f]');if(b){Q.forma=b.dataset.f;updQ()}};
+    $('#q_pn').oninput=e=>{Q.parc.n=e.target.value;updQ()};$('#q_pv').oninput=e=>{Q.parc.venc=e.target.value;updQ()};
+    $('#q_pi').oninput=e=>{Q.parc.int=e.target.value;updQ()};$('#q_pf').onchange=e=>{Q.parc.freteVista=e.target.checked;updQ()}}
   $('#qsug').onclick=e=>{const b=e.target.closest('[data-rs]');if(b){Q.rateio=b.dataset.rs;updQ()}};
   $('#qcancel').onclick=closeQ;
   $('#qsave').onclick=()=>saveQ(false);
@@ -682,7 +689,7 @@ function updQ(){
   for(const b of $$('#qrat button'))b.classList.toggle('on',b.dataset.r===(Q.rateio||'valor'));
   for(const b of $$('#qpag button'))b.classList.toggle('on',b.dataset.p===(Q.pagoPor||''));
   if($('#qph'))$('#qph').textContent=Q.pagoPor==='vm'?'Entra no lucro, não sai do caixa agora e fica como dívida com a Visual Mídia.':'Sai do caixa do Kidiversão.';
-  sugRat(c);
+  sugRat(c);parcPrev(c);
   $('#qrh').textContent=Q.rateio==='qtd'?'Cada unidade leva a mesma parte do frete.':'Item mais caro leva mais frete (mais comum).';
   $('#qsum').innerHTML='<div class="kpi"><div class="l">Brindes</div><div class="num">'+money(c.sub)+'</div><div class="d">'+c.tq+' unidades</div></div><div class="kpi"><div class="l">Frete + taxas − desconto</div><div class="num">'+money(c.extra)+'</div><div class="d">+'+c.pct.toFixed(1).replace('.',',')+'% sobre os brindes</div></div><div class="kpi hi"><div class="l">Total da compra</div><div class="num">'+money(c.total)+'</div><div class="d">'+(c.tq?'média '+munit(c.total/c.tq)+' por unidade':'')+'</div></div>';
 }
@@ -708,6 +715,22 @@ function sugRat(c){
   if(typeof tf!=='undefined'&&tf){el.innerHTML='<b>Tanto faz dividir pelo valor ou pela quantidade</b>: os preços dos itens são parecidos, então a diferença é de centavos.';return}
   el.innerHTML='<b>Sugestão: dividir '+nm+'</b>, porque '+por+'.'+ex+(on?' <span class="chip green">em uso</span>':' <button type="button" class="sm" data-rs="'+r+'">Usar esta</button>');
 }
+const addDias=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+Math.round(num(n)));return x.toISOString().slice(0,10)};
+/* parcelas do boleto: valor dos brindes (e o frete, se não for à vista) dividido em n vezes */
+function parcelas(o,c){
+  const P=o.parc||{},n=Math.max(1,Math.min(24,Math.round(num(P.n)||2))),fv=P.freteVista!==false;
+  const base=fv?c.sub:c.total,vista=fv?c.extra:0;
+  const cada=Math.floor(base/n*100)/100,ult=r2(base-cada*(n-1));
+  const ps=[];for(let k=0;k<n;k++)ps.push({k:k+1,n,venc:addDias(P.venc||addDias(o.data||today(),30),k*(num(P.int)||30)),valor:k===n-1?ult:cada});
+  return{vista,ps,n};
+}
+function parcPrev(c){
+  const box=$('#qparc');if(!box)return;const on=Q.forma==='boleto';
+  for(const b of $$('#qforma button'))b.classList.toggle('on',b.dataset.f===(Q.forma||''));
+  box.style.display=on?'':'none';if(!on)return;
+  const P=parcelas(Q,c);
+  $('#qpprev').innerHTML=(P.vista>0?'<div><b>Hoje</b>, à vista: frete e taxas <b>'+money(P.vista)+'</b> (sai do caixa agora)</div>':'')+P.ps.map(x=>'<div><b>Boleto '+x.k+'/'+x.n+'</b> vence '+brDate(x.venc)+': <b>'+money(x.valor)+'</b></div>').join('')+'<div class="hint" style="margin-top:4px">Os brindes entram no estoque agora. Cada boleto fica em <b>Financeiro → Contas a pagar</b> e só sai do caixa quando você tocar em <b>Paguei hoje</b>.</div>';
+}
 function closeQ(){$('#ovq').classList.remove('on');Q=null}
 $('#ovq').addEventListener('click',e=>{if(e.target.id==='ovq')closeQ()});
 function saveQ(buy){
@@ -715,17 +738,27 @@ function saveQ(buy){
   if(!itens.length){$('#qerr').textContent='Adicione pelo menos um brinde.';return}
   if(itens.some(i=>!i.nome||!i.qtd||!i.preco)){$('#qerr').textContent='Cada linha precisa de brinde, quantidade e preço.';return}
   const o={id:Q.id||uid(),data:Q.data||today(),fornecedor:String(Q.fornecedor||'').trim(),frete:num(Q.frete),taxas:num(Q.taxas),desconto:num(Q.desconto),rateio:Q.rateio||'valor',itens,obs:String(Q.obs||'').trim(),status:Q.status||'aberta',pagoPor:Q.pagoPor||'',linha:Q.linha||''};
+  if(buy&&Q.forma==='boleto'){o.forma='boleto';o.parc={...Q.parc}}
   if(buy){
-    const c=calcQ(o);
+    const c=calcQ(o),bol=o.forma==='boleto';
+    const LS={};
     for(const i of c.it){
       let p=S.produtos.find(x=>String(x.nome).trim().toLowerCase()===i.nome.toLowerCase());
-      if(!p){p={id:uid(),nome:i.nome,unidade:'unidade'};const t=i.tam&&i.tam!=='x'?i.tam:o.linha==='pelucia'?'p':/\b2\s*("|”|pol)/i.test(i.nome)?'2':/\b1\s*("|”|pol)/i.test(i.nome)?'1':'';if(t)p.tam=t;put('produtos',p)}
-      put('compras',{id:uid(),data:o.data,categoria:'mercadoria',produtoId:p.id,descricao:i.nome,qtd:i.qtd,valor:r2(i.tot),fornecedor:o.fornecedor,cotacaoId:o.id,pagoPor:o.pagoPor,linha:o.linha||linTam(p.tam)||undefined,obs:'Inclui '+money(i.rat)+' de frete/taxas rateado'});
+      if(!p){p={id:uid(),nome:i.nome,unidade:'unidade'};const st=simTipo({nome:i.nome}),t=i.tam&&i.tam!=='x'?i.tam:o.linha==='pelucia'?'p':st!=='x'?st:'';if(t)p.tam=t;put('produtos',p)}
+      const li=o.linha||linTam(p.tam)||'';LS[li]=(LS[li]||0)+i.tot;
+      put('compras',{id:uid(),data:o.data,categoria:'mercadoria',produtoId:p.id,descricao:i.nome,qtd:i.qtd,valor:r2(i.tot),fornecedor:o.fornecedor,cotacaoId:o.id,pagoPor:o.pagoPor,linha:li||undefined,obs:'Inclui '+money(i.rat)+' de frete/taxas rateado'+(bol?'. Pago em boleto: o valor entra no caixa pelas parcelas.':''),...(bol?{soEstoque:true}:{})});
+    }
+    if(bol){
+      const P=parcelas(o,c),tot=sumv(Object.values(LS),x=>x)||1,ks=Object.keys(LS);
+      const parte=v=>{if(ks.length===1)return{linha:ks[0]||undefined};const pl={};for(const k of ks)pl[k||'geral']=r2(v*LS[k]/tot);return{partesLinha:pl}};
+      const forn=o.fornecedor?' · '+o.fornecedor:'';
+      if(P.vista>0)put('compras',{id:uid(),data:o.data,categoria:'mercadoria',descricao:'Frete e taxas do pedido'+forn,valor:r2(P.vista),fornecedor:o.fornecedor,cotacaoId:o.id,pagoPor:o.pagoPor,...parte(P.vista)});
+      for(const x of P.ps)put('compras',{id:uid(),data:x.venc,vence:x.venc,pago:false,categoria:'mercadoria',descricao:'Boleto '+x.k+'/'+x.n+' do pedido'+forn,valor:x.valor,fornecedor:o.fornecedor,cotacaoId:o.id,pagoPor:o.pagoPor,...parte(x.valor)});
     }
     o.status='comprada';
   }
   put('cotacoes',o);closeQ();
-  toast(buy?'Compra registrada: '+pl(o.itens.length,'brinde entrou','brindes entraram')+' no estoque'+(o.pagoPor==='vm'?'. Ficou como dívida com a Visual Mídia.':'.'):'Cotação salva.');
+  toast(buy?'Compra registrada: '+pl(o.itens.length,'brinde entrou','brindes entraram')+' no estoque'+(o.forma==='boleto'?'. '+pl(Math.max(1,Math.round(num(o.parc.n)||2)),'boleto ficou','boletos ficaram')+' em Contas a pagar.':o.pagoPor==='vm'?'. Ficou como dívida com a Visual Mídia.':'.'):'Cotação salva.');
   if(buy&&location.hash!=='#compras')location.hash='compras';
 }
 
