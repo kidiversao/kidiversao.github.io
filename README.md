@@ -22,7 +22,7 @@ compras, cotações com frete rateado, estoque e lucro do mês.
 
 ### 2. GitHub Pages
 **Settings → Pages → Source: Deploy from a branch → Branch `main` / `(root)` → Save.**
-Em um ou dois minutos o sistema fica em `https://vismidiaa.github.io/controle-kidiversao/`.
+Em um ou dois minutos o sistema fica em `https://kidiversao.github.io/`.
 
 ### 3. Primeiro acesso
 1. Entre com o usuário que você criou (só `seunome`, sem o `@kidiversao.app`): ele vira administrador automaticamente.
