@@ -16,6 +16,10 @@ service cloud.firestore {
     match /acessos/{e} {
       allow read: if admin() || (logado() && e == email());
       allow write: if admin();
+      // no primeiro acesso a pessoa troca a senha e marca que já trocou (só isso)
+      allow update: if logado() && e == email()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trocarSenha', 'senhaTrocadaEm'])
+        && request.resource.data.trocarSenha == false;
     }
 
     // Administrador: tudo nas coleções do sistema (backups = cópias automáticas, só o administrador vê).
@@ -28,7 +32,8 @@ service cloud.firestore {
     match /produtos/{id} { allow read: if coletor(); }
     match /config/{id} { allow read: if coletor(); }
     match /vendas/{id} {
-      allow read: if coletor() && resource.data.criadoPor == request.auth.uid;
+      // operador vê as coletas dele e as que os outros operadores lançaram (equipe)
+      allow read: if coletor() && (resource.data.criadoPor == request.auth.uid || resource.data.get('equipe', false) == true);
       allow create: if coletor() && request.resource.data.criadoPor == request.auth.uid
         && (!('criadoTs' in request.resource.data) || request.resource.data.criadoTs == request.time);
       // corrigir a própria coleta até 12 horas depois de lançar (não apaga, não muda quem lançou nem o Pix confirmado)
@@ -37,7 +42,8 @@ service cloud.firestore {
         && resource.data.criadoTs is timestamp
         && request.resource.data.criadoTs == resource.data.criadoTs
         && request.time < resource.data.criadoTs + duration.value(12, 'h')
-        && request.resource.data.get('pixOk', true) == resource.data.get('pixOk', true);
+        && request.resource.data.get('pixOk', true) == resource.data.get('pixOk', true)
+        && request.resource.data.get('equipe', false) == resource.data.get('equipe', false);
     }
   }
 }

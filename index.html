@@ -289,12 +289,12 @@ const cfg=()=>S.config.find(x=>x.id==='geral')||{};
 const alertDays=()=>num(cfg().diasAlerta)||20;
 let FA=null,F=null,fdb=null,auth=null,me=null,role=null,unsubs=[],ACC=[];
 const FB='https://www.gstatic.com/firebasejs/11.0.2/';
-const KEEP=['criadoPor','criadoPorEmail','criadoEm','criadoTs','soEstoque','historico','cotacaoId','origem','partesLinha'];
+const KEEP=['criadoPor','criadoPorEmail','criadoEm','criadoTs','equipe','soEstoque','historico','cotacaoId','origem','partesLinha'];
 function put(col,item){
   const id=item.id||uid();const body={...item};delete body.id;
   const prev=S[col].find(x=>x.id===id);
   if(prev)for(const k of KEEP)if(prev[k]!=null&&body[k]==null)body[k]=prev[k];
-  if(!prev&&col==='vendas'){body.criadoPor=me.uid;body.criadoPorEmail=me.email;body.criadoEm=new Date().toISOString();body.criadoTs=F.serverTimestamp()}
+  if(!prev&&col==='vendas'){body.criadoPor=me.uid;body.criadoPorEmail=me.email;body.criadoEm=new Date().toISOString();body.criadoTs=F.serverTimestamp();if(role==='coletor')body.equipe=true}
   body.atualizado=new Date().toISOString();
   for(const k in body)if(body[k]===undefined)delete body[k];
   F.setDoc(F.doc(fdb,col,id),body).catch(fail);
@@ -334,14 +334,14 @@ async function login(e){
   try{await F.signInWithEmailAndPassword(auth,toEmail($('#luser').value),$('#lpass').value)}catch(err){l.textContent=AERR(err)}
   b.disabled=false;
 }
-function openPw(){
-  $('#pwd').innerHTML='<h2>Trocar senha</h2><div class="fg"><label class="w">Senha atual<input type="password" id="pw0" autocomplete="current-password"></label><label>Nova senha<input type="password" id="pw1" autocomplete="new-password"></label><label>Repita a nova senha<input type="password" id="pw2" autocomplete="new-password"></label></div><div class="row"><button class="pri" id="pwok">Salvar</button><button id="pwx">Cancelar</button></div><p class="neg" id="pwerr"></p>';
+function openPw(primeira){
+  $('#pwd').innerHTML=(primeira?'<h2>Crie a sua senha</h2><p class="hint">É o seu primeiro acesso. Digite a senha que você recebeu e escolha uma senha nova, só sua.</p>':'<h2>Trocar senha</h2>')+'<div class="fg"><label class="w">'+(primeira?'Senha que você recebeu':'Senha atual')+'<input type="password" id="pw0" autocomplete="current-password"></label><label>Nova senha<input type="password" id="pw1" autocomplete="new-password"></label><label>Repita a nova senha<input type="password" id="pw2" autocomplete="new-password"></label></div><div class="row"><button class="pri" id="pwok">Salvar</button><button id="pwx">Cancelar</button></div><p class="neg" id="pwerr"></p>';
   $('#ovp').classList.add('on');$('#pw0').focus();
-  $('#pwx').onclick=()=>$('#ovp').classList.remove('on');
+  $('#pwx').style.display=primeira?'none':'';$('#pwx').onclick=()=>$('#ovp').classList.remove('on');
   $('#pwok').onclick=async()=>{const a=$('#pw1').value,er=$('#pwerr');
     if(a.length<6){er.textContent='A nova senha precisa ter pelo menos 6 caracteres.';return}
     if(a!==$('#pw2').value){er.textContent='As senhas não conferem.';return}
-    try{await F.reauthenticateWithCredential(me,F.EmailAuthProvider.credential(me.email,$('#pw0').value));await F.updatePassword(me,a);$('#ovp').classList.remove('on');toast('Senha alterada.')}catch(e){er.textContent=AERR(e)}};
+    try{await F.reauthenticateWithCredential(me,F.EmailAuthProvider.credential(me.email,$('#pw0').value));await F.updatePassword(me,a);if(primeira)await F.setDoc(F.doc(fdb,'acessos',me.email.toLowerCase()),{trocarSenha:false,senhaTrocadaEm:new Date().toISOString()},{merge:true}).catch(()=>{});$('#ovp').classList.remove('on');toast(primeira?'Pronto! Agora entre sempre com a sua senha nova.':'Senha alterada.')}catch(e){er.textContent=AERR(e)}};
 }
 let secAuth=null;
 async function criarUsuario(e){
@@ -353,8 +353,8 @@ async function criarUsuario(e){
     if(!secAuth)secAuth=F.getAuth(FA.initializeApp(FIREBASE_CONFIG,'cadastro'));
     try{await F.createUserWithEmailAndPassword(secAuth,em,pw)}catch(err){if(!/email-already-in-use/.test(err.code||''))throw err;msg='Esse usuário já existia: o acesso foi liberado, mas a senha continua a antiga.'}
     await F.signOut(secAuth).catch(()=>{});
-    await F.setDoc(F.doc(fdb,'acessos',em),{papel:pap,criado:new Date().toISOString()});
-    h.textContent=msg;$('#accu').value='';$('#accs').value='';toast('Usuário '+u+' liberado.'+(msg?'':' Passe a senha para a pessoa.'));
+    await F.setDoc(F.doc(fdb,'acessos',em),{papel:pap,criado:new Date().toISOString(),trocarSenha:!msg});
+    h.textContent=msg;$('#accu').value='';$('#accs').value='';toast('Usuário '+u+' liberado.'+(msg?'':' Passe a senha inicial para a pessoa: no primeiro acesso ela cria a senha dela.'));
   }catch(err){h.textContent=AERR(err)}
 }
 function stopAll(){for(const u of unsubs)u();unsubs=[];for(const k of KEYS)S[k]=[];ACC=[]}
@@ -372,15 +372,16 @@ async function start(){
 async function resolveRole(){
   gate('carregando');
   const email=me.email.toLowerCase(),ref=F.doc(fdb,'acessos',email);let p=null;
-  try{const sn=await F.getDoc(ref);if(sn.exists())p=sn.data().papel}catch(e){}
+  let trocar=false;try{const sn=await F.getDoc(ref);if(sn.exists()){p=sn.data().papel;trocar=sn.data().trocarSenha===true}}catch(e){}
   if(!p&&navigator.onLine){try{await F.setDoc(ref,{papel:'admin',criado:new Date().toISOString()});p='admin'}catch(e){}}
   if(p!=='admin'&&p!=='coletor'){gate('negado');return}
   role=p;
   document.body.classList.remove('locked');document.body.classList.toggle('coletor',role==='coletor');$('#gate').style.display='none';
-  $('#tabC').textContent=role==='coletor'?'Minhas coletas':'Coletas';
+  $('#tabC').textContent=role==='coletor'?'Coletas da equipe':'Coletas';
   $('#who').innerHTML='<span class="pill">'+esc(uname(me.email))+' · '+(role==='admin'?'admin':'coletor')+'</span><button class="ghost sm" id="senha">Senha</button><button class="ghost sm" id="sair">Sair</button>';
   $('#sair').onclick=()=>F.signOut(auth);$('#senha').onclick=openPw;
   subscribe();render();
+  if(trocar)openPw(true);
 }
 function subscribe(){
   const want=role==='admin'?KEYS:['maquinas','produtos','config'];
@@ -389,7 +390,10 @@ function subscribe(){
   const err=e=>{status('Erro');note('Erro ao ler os dados ('+esc(e&&e.code)+'). Recarregue a página.')};
   for(const k of want)unsubs.push(F.onSnapshot(F.collection(fdb,k),snap=>{S[k]=snap.docs.map(d=>limpa({id:d.id,...d.data()}));done(k,snap);render()},err));
   if(role==='admin')unsubs.push(F.onSnapshot(F.collection(fdb,'acessos'),snap=>{ACC=snap.docs.map(d=>({id:d.id,...d.data()}));done('acessos',snap);render()},err));
-  else unsubs.push(F.onSnapshot(F.query(F.collection(fdb,'vendas'),F.where('criadoPor','==',me.uid)),snap=>{S.vendas=snap.docs.map(d=>limpa({id:d.id,...d.data()}));done('vendas',snap);render()},err));
+  else{// operador: as coletas dele e as que os outros operadores lançaram
+    const VV={own:[],eq:[]},junta=()=>{const m=new Map();for(const v of [...VV.own,...VV.eq])m.set(v.id,v);S.vendas=[...m.values()]};
+    unsubs.push(F.onSnapshot(F.query(F.collection(fdb,'vendas'),F.where('criadoPor','==',me.uid)),snap=>{VV.own=snap.docs.map(d=>limpa({id:d.id,...d.data()}));junta();done('vendas',snap);render()},err));
+    unsubs.push(F.onSnapshot(F.query(F.collection(fdb,'vendas'),F.where('equipe','==',true)),snap=>{VV.eq=snap.docs.map(d=>limpa({id:d.id,...d.data()}));junta();render()},()=>{}));}
 }
 /* ---------- backup automático ----------
    Sempre que entra (ou muda) uma coleta, o aparelho de um administrador guarda uma cópia completa
@@ -1270,7 +1274,7 @@ const mesNome=k=>{const[y,m]=String(k).split('-');return MESX[+m-1]+' de '+y};
 const opLink=()=>location.origin+location.pathname+'#operador';
 function vOperador(){
   const nome=uname(me.email),hoje=today();
-  const minhas=sorted('vendas').filter(v=>role!=='coletor'||v.criadoPor===me.uid);
+  const minhas=sorted('vendas');
   const ult={};for(const v of minhas)if(!ult[v.maquinaId]||v.data>ult[v.maquinaId])ult[v.maquinaId]=v.data;
   const pts=ativos().slice().sort((a,b)=>String(ult[a.id]||'').localeCompare(String(ult[b.id]||''))||String(a.nome).localeCompare(b.nome));
   const doDia=minhas.filter(v=>v.data===hoje);
@@ -1280,11 +1284,11 @@ function vOperador(){
   h+='<div class="opl">'+pts.map(p=>{const u=ult[p.id],d=u?Math.round((new Date(hoje+'T12:00')-new Date(u+'T12:00'))/864e5):null,feito=u===hoje;
     return '<button class="opc'+(feito?' ok':'')+'" data-col="'+esc(p.id)+'"><span class="opn">'+esc(p.nome)+'</span>'+(p.bairro?'<span class="mut">'+esc(p.bairro)+'</span>':'')+'<span class="opd">'+(feito?'✓ coletado hoje':u?'última coleta há '+pl(d,'dia','dias'):'ainda sem coleta')+'</span></button>'}).join('')+'</div>';
   const recM=[...new Set(minhas.map(v=>ym(v.data)))].slice(0,3),rec=minhas.filter(v=>recM.includes(ym(v.data)));// os 3 últimos meses com coleta, inteiros
-  if(rec.length){h+='<h3 style="margin:22px 0 4px">'+(role==='coletor'?'Suas últimas coletas':'Últimas coletas')+'</h3>';
+  if(rec.length){h+='<h3 style="margin:22px 0 4px">'+(role==='coletor'?'Últimas coletas da equipe':'Últimas coletas')+'</h3>';
     // separadas por mês, cada mês com o total e a comissão
     const ms=[...new Set(rec.map(v=>ym(v.data)))];
     for(const k of ms){const a=rec.filter(v=>ym(v.data)===k);
-      h+='<div class="opmh"><b>'+esc(mesNome(k))+'</b><span class="mut">'+pl(a.length,'coleta','coletas')+' · '+money(sumv(a,bruto))+' · comissões '+money(sumv(a,v=>num(v.comissao)))+'</span></div><div class="opr">'+a.map(v=>'<div class="opri"><span><b>'+esc((pt(v.maquinaId)||{}).nome||'')+'</b><br><span class="mut">'+brDate(v.data)+' · '+money(bruto(v))+'</span></span><span class="row" style="margin:0;gap:6px;flex-wrap:nowrap">'+(podeCorrigir(v)?'<button class="sm" data-coled="'+esc(v.id)+'">Corrigir</button>':'')+'<button class="sm" data-rec="'+esc(v.id)+'">Recibo</button></span></div>').join('')+'</div>'}}
+      h+='<div class="opmh"><b>'+esc(mesNome(k))+'</b><span class="mut">'+pl(a.length,'coleta','coletas')+' · '+money(sumv(a,bruto))+' · comissões '+money(sumv(a,v=>num(v.comissao)))+'</span></div><div class="opr">'+a.map(v=>'<div class="opri"><span><b>'+esc((pt(v.maquinaId)||{}).nome||'')+'</b>'+(v.criadoPorEmail&&v.criadoPorEmail!==me.email?' <span class="chip blue">por '+esc(uname(v.criadoPorEmail))+'</span>':'')+'<br><span class="mut">'+brDate(v.data)+' · '+money(bruto(v))+'</span></span><span class="row" style="margin:0;gap:6px;flex-wrap:nowrap">'+(podeCorrigir(v)?'<button class="sm" data-coled="'+esc(v.id)+'">Corrigir</button>':'')+'<button class="sm" data-rec="'+esc(v.id)+'">Recibo</button></span></div>').join('')+'</div>'}}
   h+='<p class="hint" style="margin-top:18px">Dica: no celular, abra o menu do navegador e toque em <b>Adicionar à tela inicial</b>. O link vira um aplicativo.</p>';
   if(role==='coletor')h+='<p class="hint">Errou algum valor? Toque em <b>Corrigir</b>: dá para corrigir até '+EDIT_H+' horas depois de lançar. Depois disso, avise o administrador.</p>';
   return h+'</div>';
@@ -1296,7 +1300,7 @@ function vColetas(){
   const quem=[...new Set(vs.map(v=>v.criadoPorEmail).filter(Boolean))].sort();
   if(fPt)vs=vs.filter(v=>v.maquinaId===fPt);if(fQuem)vs=vs.filter(v=>v.criadoPorEmail===fQuem);if(fMesV)vs=vs.filter(v=>ym(v.data)===fMesV);if(fDe)vs=vs.filter(v=>v.data>=fDe);if(fAte)vs=vs.filter(v=>v.data<=fAte);
   vs.sort((a,b)=>String(b.data).localeCompare(a.data)||String(b.criadoEm||'').localeCompare(a.criadoEm||''));
-  let h='<div class="row"><h2 style="margin:0">'+(adm?'Coletas':'Minhas coletas')+'</h2><span class="sp"></span><button class="pri sm" data-col="">+ Coleta</button></div>'+
+  let h='<div class="row"><h2 style="margin:0">'+(adm?'Coletas':'Coletas da equipe')+'</h2><span class="sp"></span><button class="pri sm" data-col="">+ Coleta</button></div>'+
     '<div class="row box" style="padding:10px 12px"><label style="flex:1 1 150px">Mês'+sel('fMesV',[['','Todos os meses'],...mesesV.map(k=>[k,mesNome(k)])],fMesV).replace('class="f"','')+'</label><label style="flex:1 1 130px">De<input type="date" id="fDe" value="'+esc(fDe)+'"></label><label style="flex:1 1 130px">Até<input type="date" id="fAte" value="'+esc(fAte)+'"></label><label style="flex:2 1 180px">Ponto'+sel('fPt',[['','Todos os pontos'],...S.maquinas.map(m=>[m.id,m.nome])],fPt).replace('class="f"','')+'</label>'+(adm&&quem.length?'<label style="flex:1 1 140px">Quem lançou'+sel('fQuem',[['','Todos'],...quem.map(e=>[e,uname(e)])],fQuem).replace('class="f"','')+'</label>':'')+(fPt||fDe||fAte||fMesV||fQuem?'<button class="sm" id="fClr" style="align-self:end">Limpar</button>':'')+'</div>';
   if(!vs.length)return h+'<div class="empty">Nenhuma coleta '+(fPt||fDe||fAte||fMesV||fQuem?'com esse filtro':'registrada ainda')+'.</div>';
   const CT=custoTipo();
