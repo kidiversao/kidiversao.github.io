@@ -327,7 +327,7 @@ function gate(kind){
 }
 const DOM='kidiversao.app';
 const toEmail=u=>{u=String(u||'').trim().toLowerCase();return u.includes('@')?u:u+'@'+DOM};
-const uname=e=>{e=String(e||'').toLowerCase();return e.endsWith('@'+DOM)?e.slice(0,-DOM.length-1):e};
+const uname=e=>{e=String(e||'').toLowerCase();return (e.endsWith('@'+DOM)?e.slice(0,-DOM.length-1):e).replace(/\+\d+$/,'')};
 // nome de exibição: o que o administrador cadastrou no acesso; senão um nome conhecido; senão o usuário
 const NOMES0={pedrolucas:'Pedro Lucas',enzoemanuel:'Enzo Emanuel'};let MEUNOME='';
 const pnome=e=>{e=String(e||'').toLowerCase();const a=(typeof ACC!=='undefined'?ACC:[]).find(x=>x.id===e);if(a&&a.nome)return capNome(a.nome);if(me&&e===String(me.email).toLowerCase()&&MEUNOME)return capNome(MEUNOME);const u=uname(e);return NOMES0[u]||capNome(u.replace(/[._-]+/g,' '))};
@@ -336,7 +336,9 @@ const capNome=t=>String(t||'').trim().toLowerCase().split(/\s+/).map((w,i)=>i&&/
 const AERR=e=>{const c=(e&&e.code)||'';return /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?'Usuário ou senha incorretos.':/too-many-requests/.test(c)?'Muitas tentativas. Espere alguns minutos.':/network/.test(c)?'Sem internet.':/weak-password/.test(c)?'A senha precisa ter pelo menos 6 caracteres.':/email-already-in-use/.test(c)?'Esse usuário já existe.':'Erro ('+c+').'};
 async function login(e){
   e.preventDefault();const l=$('#lerr'),b=$('#lform button');l.textContent='';b.disabled=true;
-  try{await F.signInWithEmailAndPassword(auth,toEmail($('#luser').value),$('#lpass').value)}catch(err){l.textContent=AERR(err)}
+  try{let em=toEmail($('#luser').value);const u=uname(em);
+    if(em===u+'@'+DOM){try{const sn=await F.getDoc(F.doc(fdb,'logins',u));if(sn.exists()&&sn.data().email)em=sn.data().email}catch(e){}}
+    await F.signInWithEmailAndPassword(auth,em,$('#lpass').value)}catch(err){l.textContent=AERR(err)}
   b.disabled=false;
 }
 function openPw(primeira){
@@ -351,6 +353,29 @@ function openPw(primeira){
     try{await F.reauthenticateWithCredential(me,F.EmailAuthProvider.credential(me.email,$('#pw0').value));await F.updatePassword(me,a);if(primeira)await F.setDoc(F.doc(fdb,'acessos',me.email.toLowerCase()),{trocarSenha:false,senhaTrocadaEm:new Date().toISOString()},{merge:true}).catch(()=>{});$('#ovp').classList.remove('on');toast(primeira?'Pronto! Agora entre sempre com a sua senha nova.':'Senha alterada.')}catch(e){er.textContent=AERR(e)}};
 }
 let secAuth=null;
+/* Trocar a senha de outra pessoa: o Firebase não deixa o site mudar a senha de outra conta, então criamos
+   uma conta nova (usuario+N@...) com a senha nova, passamos o acesso para ela e apontamos o login para ela.
+   A pessoa continua entrando com o mesmo usuário; a conta antiga fica sem acesso. */
+function trocaSenhaDe(id){
+  const a=ACC.find(x=>x.id===id);if(!a)return;const u=uname(id);
+  $('#pwd').innerHTML='<button class="ghost sm" id="tsx" aria-label="Fechar" style="float:right;font-size:18px;line-height:1">✕</button><h2>Trocar a senha de '+esc(pnome(id))+'</h2><p class="hint">Ele continua entrando com o usuário <b>'+esc(u)+'</b>. A senha antiga para de funcionar.</p><div class="fg"><label class="w">Senha nova<input type="text" id="ts1" autocomplete="off"></label><label class="w" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="ts2" checked style="width:auto"> Pedir para ele criar a própria senha no próximo acesso</label></div><div class="row"><button class="pri" id="tsok">Trocar senha</button><button id="tsc">Fechar</button></div><p class="hint neg" id="tserr"></p>';
+  const fecha=()=>$('#ovp').classList.remove('on');$('#ovp').classList.add('on');$('#ts1').focus();
+  $('#tsx').onclick=fecha;$('#tsc').onclick=fecha;$('#ovp').onclick=e=>{if(e.target.id==='ovp')fecha()};
+  $('#tsok').onclick=async()=>{const pw=$('#ts1').value,er=$('#tserr'),bt=$('#tsok');
+    if(pw.length<6){er.textContent='A senha precisa ter pelo menos 6 caracteres.';return}
+    bt.disabled=true;er.textContent='Trocando…';
+    try{
+      if(!secAuth)secAuth=F.getAuth(FA.initializeApp(FIREBASE_CONFIG,'cadastro'));
+      let n=(a.versao||1)+1,em;
+      for(;;n++){em=u+'+'+n+'@'+DOM;try{await F.createUserWithEmailAndPassword(secAuth,em,pw);break}catch(err){if(!/email-already-in-use/.test(err.code||'')||n>40)throw err}}
+      await F.signOut(secAuth).catch(()=>{});
+      const novo={...a,versao:n,login:u,nome:a.nome||pnome(id),trocarSenha:$('#ts2').checked,senhaTrocadaEm:new Date().toISOString(),contaAnterior:id};delete novo.id;
+      await F.setDoc(F.doc(fdb,'acessos',em),novo);
+      await F.setDoc(F.doc(fdb,'logins',u),{email:em});
+      await F.deleteDoc(F.doc(fdb,'acessos',id));
+      fecha();toast('Senha de '+pnome(id)+' trocada. Passe a senha nova no privado.');
+    }catch(err){er.textContent=AERR(err);bt.disabled=false}};
+}
 async function criarUsuario(e){
   e.preventDefault();const h=$('#acch'),u=$('#accu').value.trim().toLowerCase(),pw=$('#accs').value,pap=$('#accp').value;
   if(!/^[a-z0-9._-]{3,30}$/.test(u)){h.textContent='Usuário: 3 a 30 letras minúsculas, números, ponto, traço ou _ (sem espaço nem acento).';return}
@@ -360,7 +385,7 @@ async function criarUsuario(e){
     if(!secAuth)secAuth=F.getAuth(FA.initializeApp(FIREBASE_CONFIG,'cadastro'));
     try{await F.createUserWithEmailAndPassword(secAuth,em,pw)}catch(err){if(!/email-already-in-use/.test(err.code||''))throw err;msg='Esse usuário já existia: o acesso foi liberado, mas a senha continua a antiga.'}
     await F.signOut(secAuth).catch(()=>{});
-    const nm=(($('#accn')||{}).value||'').trim();await F.setDoc(F.doc(fdb,'acessos',em),{papel:pap,criado:new Date().toISOString(),trocarSenha:!msg,...(nm?{nome:nm}:{})});if($('#accn'))$('#accn').value='';
+    const nm=(($('#accn')||{}).value||'').trim();if(!msg)await F.setDoc(F.doc(fdb,'logins',u),{email:em}).catch(()=>{});await F.setDoc(F.doc(fdb,'acessos',em),{papel:pap,criado:new Date().toISOString(),trocarSenha:!msg,...(nm?{nome:nm}:{})});if($('#accn'))$('#accn').value='';
     h.textContent=msg;$('#accu').value='';$('#accs').value='';toast('Usuário '+u+' liberado.'+(msg?'':' Passe a senha inicial para a pessoa: no primeiro acesso ela cria a senha dela.'));
   }catch(err){h.textContent=AERR(err)}
 }
@@ -1304,11 +1329,11 @@ function opMsg(u){return 'Olá! Para lançar as coletas das máquinas da Kidiver
 function vColetas(){
   const adm=role==='admin';
   let vs=sorted('vendas');const mesesV=[...new Set(vs.map(v=>ym(v.data)).filter(Boolean))].sort().reverse();
-  const quem=[...new Set(vs.map(v=>v.criadoPorEmail).filter(Boolean))].sort();
-  if(fPt)vs=vs.filter(v=>v.maquinaId===fPt);if(fQuem)vs=vs.filter(v=>v.criadoPorEmail===fQuem);if(fMesV)vs=vs.filter(v=>ym(v.data)===fMesV);if(fDe)vs=vs.filter(v=>v.data>=fDe);if(fAte)vs=vs.filter(v=>v.data<=fAte);
+  const quem=[...new Set(vs.map(v=>v.criadoPorEmail).filter(Boolean).map(uname))].sort();
+  if(fPt)vs=vs.filter(v=>v.maquinaId===fPt);if(fQuem)vs=vs.filter(v=>uname(v.criadoPorEmail)===fQuem);if(fMesV)vs=vs.filter(v=>ym(v.data)===fMesV);if(fDe)vs=vs.filter(v=>v.data>=fDe);if(fAte)vs=vs.filter(v=>v.data<=fAte);
   vs.sort((a,b)=>String(b.data).localeCompare(a.data)||String(b.criadoEm||'').localeCompare(a.criadoEm||''));
   let h='<div class="row"><h2 style="margin:0">'+(adm?'Coletas':'Coletas da equipe')+'</h2><span class="sp"></span><button class="pri sm" data-col="">+ Coleta</button></div>'+
-    '<div class="row box" style="padding:10px 12px"><label style="flex:1 1 150px">Mês'+sel('fMesV',[['','Todos os meses'],...mesesV.map(k=>[k,mesNome(k)])],fMesV).replace('class="f"','')+'</label><label style="flex:1 1 130px">De<input type="date" id="fDe" value="'+esc(fDe)+'"></label><label style="flex:1 1 130px">Até<input type="date" id="fAte" value="'+esc(fAte)+'"></label><label style="flex:2 1 180px">Ponto'+sel('fPt',[['','Todos os pontos'],...S.maquinas.map(m=>[m.id,m.nome])],fPt).replace('class="f"','')+'</label>'+(adm&&quem.length?'<label style="flex:1 1 140px">Quem lançou'+sel('fQuem',[['','Todos'],...quem.map(e=>[e,pnome(e)])],fQuem).replace('class="f"','')+'</label>':'')+(fPt||fDe||fAte||fMesV||fQuem?'<button class="sm" id="fClr" style="align-self:end">Limpar</button>':'')+'</div>';
+    '<div class="row box" style="padding:10px 12px"><label style="flex:1 1 150px">Mês'+sel('fMesV',[['','Todos os meses'],...mesesV.map(k=>[k,mesNome(k)])],fMesV).replace('class="f"','')+'</label><label style="flex:1 1 130px">De<input type="date" id="fDe" value="'+esc(fDe)+'"></label><label style="flex:1 1 130px">Até<input type="date" id="fAte" value="'+esc(fAte)+'"></label><label style="flex:2 1 180px">Ponto'+sel('fPt',[['','Todos os pontos'],...S.maquinas.map(m=>[m.id,m.nome])],fPt).replace('class="f"','')+'</label>'+(adm&&quem.length?'<label style="flex:1 1 140px">Quem lançou'+sel('fQuem',[['','Todos'],...quem.map(u=>[u,pnome(u+'@'+DOM)])],fQuem).replace('class="f"','')+'</label>':'')+(fPt||fDe||fAte||fMesV||fQuem?'<button class="sm" id="fClr" style="align-self:end">Limpar</button>':'')+'</div>';
   if(!vs.length)return h+'<div class="empty">Nenhuma coleta '+(fPt||fDe||fAte||fMesV||fQuem?'com esse filtro':'registrada ainda')+'.</div>';
   const CT=custoTipo();
   const PD={};if(adm)for(const m of S.maquinas)for(const c of coletasPt(m.id))PD[c.ids[0]]=c;
@@ -1478,7 +1503,7 @@ function vRelatorios(){
 function vAjustes(){
   const c=cfg();
   return '<div class="row"><h2 style="margin:0">Ajustes</h2><span class="sp"></span><button class="pri sm" data-new="config">Editar ajustes</button></div><div class="cards"><div class="card"><b class="n1">'+esc(c.nomeOp||'Kidiversão')+'</b><span class="mut">'+esc([c.contato,c.documento].filter(Boolean).join(' · ')||'Sem contato no recibo')+'</span><span>Aviso de ponto sem coleta: '+alertDays()+' dias</span><span>Pelúcia sai a cada '+jogPel()+' jogadas</span><span class="mut" style="font-size:13px">Custo médio dos brindes: '+ctLeg(custoTipo())+'</span></div>'+
-    '<div class="card"><b class="n1">Acessos</b>'+ACC.slice().sort((a,b)=>a.id.localeCompare(b.id)).map(a=>'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+(pnome(a.id)!==uname(a.id)?'<b>'+esc(pnome(a.id))+'</b> <span class="mut">'+esc(uname(a.id))+'</span>':esc(uname(a.id)))+' <button class="ghost sm" data-acc-nome="'+esc(a.id)+'" title="Mudar o nome que aparece">✎</button>'+(a.papel==='coletor'?(a.trocarSenha?' <span class="chip">vai criar a senha</span>':' <button class="ghost sm" data-acc-ts="'+esc(a.id)+'" title="Na próxima vez que entrar, a pessoa cria uma senha nova">pedir senha nova</button>'):'')+' <span class="chip">'+(a.papel==='admin'?'administrador':'coletor')+'</span>'+(uname(a.id)==='claude'?' <span class="hint">ponte do Claude</span>':'')+'</span>'+(a.id===me.email.toLowerCase()?'<span class="mut">você</span>':'<button class="sm" data-acc-rm="'+esc(a.id)+'">Remover</button>')+'</span>').join('')+
+    '<div class="card"><b class="n1">Acessos</b>'+ACC.slice().sort((a,b)=>a.id.localeCompare(b.id)).map(a=>'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+(pnome(a.id)!==uname(a.id)?'<b>'+esc(pnome(a.id))+'</b> <span class="mut">'+esc(uname(a.id))+'</span>':esc(uname(a.id)))+' <button class="ghost sm" data-acc-nome="'+esc(a.id)+'" title="Mudar o nome que aparece">✎</button>'+(a.id!==me.email.toLowerCase()?' <button class="ghost sm" data-acc-pw="'+esc(a.id)+'">trocar senha</button>':'')+(a.papel==='coletor'?(a.trocarSenha?' <span class="chip">vai criar a senha</span>':' <button class="ghost sm" data-acc-ts="'+esc(a.id)+'" title="Na próxima vez que entrar, a pessoa cria uma senha nova">pedir senha nova</button>'):'')+' <span class="chip">'+(a.papel==='admin'?'administrador':'coletor')+'</span>'+(uname(a.id)==='claude'?' <span class="hint">ponte do Claude</span>':'')+'</span>'+(a.id===me.email.toLowerCase()?'<span class="mut">você</span>':'<button class="sm" data-acc-rm="'+esc(a.id)+'">Remover</button>')+'</span>').join('')+
     '<form id="accf" class="row" style="margin:8px 0 0" autocomplete="off"><input id="accu" placeholder="usuário (ex.: joao)" autocapitalize="none" spellcheck="false" style="flex:1 1 140px"><input id="accn" placeholder="nome (ex.: João Silva)" style="flex:1 1 140px"><input id="accs" type="text" placeholder="senha inicial" style="flex:1 1 120px"><select id="accp" class="f"><option value="coletor">Coletor</option><option value="admin">Administrador</option></select><button class="pri sm">Criar usuário</button></form><span class="hint neg" id="acch"></span><span class="hint">Coletor lança coletas e vê as da equipe. Administrador vê e altera tudo.</span></div>'+
     '<div class="card"><b class="n1">Link do operador</b><span>Quem faz a coleta abre este link no celular, entra com o usuário de <b>coletor</b> e só vê a tela de lançar coletas.</span><input readonly value="'+esc(opLink())+'" onclick="this.select()" style="font-size:13px">'+
       (ACC.some(a=>a.papel==='coletor')?'<label>Enviar para'+sel('opu',ACC.filter(a=>a.papel==='coletor').map(a=>[uname(a.id),uname(a.id)]),'').replace('class="f"','')+'</label>':'<span class="hint">Crie primeiro um usuário <b>Coletor</b> em Acessos, ao lado.</span>')+
@@ -1525,7 +1550,8 @@ function draw(){
   const af=$('#accf');if(af)af.onsubmit=criarUsuario;
   document.querySelectorAll('[data-acc-ts]').forEach(b=>b.onclick=async()=>{try{await F.setDoc(F.doc(fdb,'acessos',b.dataset.accTs),{trocarSenha:true},{merge:true});toast('Pronto: quando '+pnome(b.dataset.accTs)+' entrar, vai criar uma senha nova.')}catch(e){toast(AERR(e))}});
   document.querySelectorAll('[data-acc-nome]').forEach(b=>b.onclick=async()=>{const id=b.dataset.accNome,n=prompt('Nome que aparece para '+uname(id)+':',pnome(id));if(n===null)return;try{await F.setDoc(F.doc(fdb,'acessos',id),{nome:n.trim()},{merge:true});toast('Nome salvo.')}catch(e){toast(AERR(e))}});
-  for(const rb of $$('[data-acc-rm]'))rb.onclick=()=>{F.deleteDoc(F.doc(fdb,'acessos',rb.dataset.accRm)).catch(fail);toast('Acesso de '+uname(rb.dataset.accRm)+' removido.')};
+  for(const rb of $$('[data-acc-rm]'))rb.onclick=async()=>{const id=rb.dataset.accRm,u=uname(id);if(!confirm('Remover o acesso de '+pnome(id)+'?'))return;F.deleteDoc(F.doc(fdb,'acessos',id)).catch(fail);try{const sn=await F.getDoc(F.doc(fdb,'logins',u));if(sn.exists()&&sn.data().email===id)await F.deleteDoc(F.doc(fdb,'logins',u))}catch(e){}toast('Acesso de '+pnome(id)+' removido.')};
+  for(const tb of $$('[data-acc-pw]'))tb.onclick=()=>trocaSenhaDe(tb.dataset.accPw);
   b('fPt',v=>fPt=v);b('fMesV',v=>fMesV=v);b('fQuem',v=>fQuem=v);b('fDe',v=>fDe=v);b('fAte',v=>fAte=v);b('fCat',v=>fCat=v);b('fMesD',v=>fMesD=v);b('fMesC',v=>fMesC=v);
   b('pDe',v=>{pDe=v;per=''});b('pAte',v=>{pAte=v;per=''});b('selAno',v=>ano=+v);
   simBind();
