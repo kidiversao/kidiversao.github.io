@@ -330,7 +330,9 @@ const toEmail=u=>{u=String(u||'').trim().toLowerCase();return u.includes('@')?u:
 const uname=e=>{e=String(e||'').toLowerCase();return e.endsWith('@'+DOM)?e.slice(0,-DOM.length-1):e};
 // nome de exibição: o que o administrador cadastrou no acesso; senão um nome conhecido; senão o usuário
 const NOMES0={pedrolucas:'Pedro Lucas',enzoemanuel:'Enzo Emanuel'};let MEUNOME='';
-const pnome=e=>{e=String(e||'').toLowerCase();const a=(typeof ACC!=='undefined'?ACC:[]).find(x=>x.id===e);if(a&&a.nome)return a.nome;if(me&&e===String(me.email).toLowerCase()&&MEUNOME)return MEUNOME;const u=uname(e);return NOMES0[u]||u};
+const pnome=e=>{e=String(e||'').toLowerCase();const a=(typeof ACC!=='undefined'?ACC:[]).find(x=>x.id===e);if(a&&a.nome)return capNome(a.nome);if(me&&e===String(me.email).toLowerCase()&&MEUNOME)return capNome(MEUNOME);const u=uname(e);return NOMES0[u]||capNome(u.replace(/[._-]+/g,' '))};
+// cada nome com a primeira letra maiúscula (de, da, do, dos, das, e ficam minúsculos no meio)
+const capNome=t=>String(t||'').trim().toLowerCase().split(/\s+/).map((w,i)=>i&&/^(de|da|do|dos|das|e)$/.test(w)?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
 const AERR=e=>{const c=(e&&e.code)||'';return /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?'Usuário ou senha incorretos.':/too-many-requests/.test(c)?'Muitas tentativas. Espere alguns minutos.':/network/.test(c)?'Sem internet.':/weak-password/.test(c)?'A senha precisa ter pelo menos 6 caracteres.':/email-already-in-use/.test(c)?'Esse usuário já existe.':'Erro ('+c+').'};
 async function login(e){
   e.preventDefault();const l=$('#lerr'),b=$('#lform button');l.textContent='';b.disabled=true;
