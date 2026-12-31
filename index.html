@@ -385,7 +385,7 @@ async function resolveRole(){
   role=p;
   document.body.classList.remove('locked');document.body.classList.toggle('coletor',role==='coletor');$('#gate').style.display='none';
   $('#tabC').textContent=role==='coletor'?'Coletas da equipe':'Coletas';
-  $('#who').innerHTML='<span class="pill">'+esc(pnome(me.email))+' · '+(role==='admin'?'admin':'coletor')+'</span><button class="ghost sm" id="senha">Senha</button><button class="ghost sm" id="sair">Sair</button>';
+  $('#who').innerHTML='<span class="pill">'+esc(pnome(me.email))+'</span><button class="ghost sm" id="senha">Senha</button><button class="ghost sm" id="sair">Sair</button>';
   $('#sair').onclick=()=>F.signOut(auth);$('#senha').onclick=()=>openPw(false);
   subscribe();render();
   if(trocar)openPw(true);
